@@ -39,6 +39,12 @@ A few things to know:
 
 This is the first of hopefully many quality-of-life fixes for anyone following my advice to use the Instagram PWA rather than the app. The web UI has a bug when using touch to navigate. If you open a post from someone's profile grid and attempt to tap outside of the post to return to the grid, tapping anywhere that shows the profile grid underneath will trigger a series of events that ends with you being returned to the Instagram homepage. This is quite annoying for navigating the site. This script simply blocks this from happening.
 
+### Instagram Post Page Layout Fix
+
+When you open a post in its own page (by refreshing a post, following a link, or tapping a notification), Instagram limits it to a small box no more than 815 pixels wide, however large your screen is, with "More posts from" pushed up underneath it. This script makes the photo or video as large as your window allows, moves "More posts from" below it, and shows those thumbnails in a single row if your window is wide enough.
+
+It only changes these standalone pages. The feed, profiles, and the popup you get when clicking a photo in a profile grid are left alone, as is the stacked layout Instagram uses in narrow windows and on phones.
+
 ---
 Everything below this point is still under construction.
 
