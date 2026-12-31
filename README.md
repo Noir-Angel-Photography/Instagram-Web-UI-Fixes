@@ -12,7 +12,7 @@ Please note that while I am a technically literate person, I am not a coder or s
 This script makes Instagram load the *primary* image (see my guide linked above for an explanation of this terminology) instead of a scaled down copy. Instagram has two ways of serving smaller copies, and the script handles both:
 
 - **Window size:** Instagram saves the size of your browser window in a cookie called `wd`, and its server uses that to decide which copies of a photo to offer. In a small window, even the image's `src` can be a scaled down copy, and the primary image isn't offered at all. The script always reports a very large window (10000x10000), so the primary is offered no matter how big your window really is. Your page layout isn't affected.
-- **srcset:** In some parts of the UI, such as the Explore page, Instagram uses srcset attributes, which let the browser pick a smaller copy. The script blocks these site-wide.
+- **srcset:** In some parts of the UI, such as the Explore page and the popup you get when clicking a photo in a grid, Instagram uses srcset attributes, which let the browser pick a smaller copy. Sometimes the primary image isn't even one of the choices. Where this happens varies by account: the same post can use srcset in the popup on one account and not on another. The script blocks srcset site-wide.
 
 A small "HD" badge is added after the Like/Comment/Share buttons. Its color tells you about the photo you're currently looking at, including in carousels:
 
