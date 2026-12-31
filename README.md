@@ -9,9 +9,31 @@ Please note that while I am a technically literate person, I am not a coder or s
 
 ### Instagram Image Quality Fix + Extras
 
-This script prevents Instagram from using srcset attributes site-wide, ensuring that the *primary* image (see my guide linked above for an explanation of this terminaology) is always shown. An small "HD" badge has been added after the Like/Comment/Share buttons. If the badge is grey, this means that the primary image is already shown by default (in that specific part of the UI). If the badge is green, that means the script took action to remove the srcset attribute, thereby switching the image displayed to the primary. The script *should* be able to adapt if/when Instagram changes whether or not the primary is shown by default in any part of the UI, and if you see that the color of badges has changed in a certain part of the UI, this is an indication that such a change has taken place.
+This script makes Instagram load the *primary* image (see my guide linked above for an explanation of this terminology) instead of a scaled down copy. Instagram has two ways of serving smaller copies, and the script handles both:
 
-Hovering on the badge displays a tooltip over the badge which explains what it means. It also shows a small overlay over the image displaying the resolution and aspect ratio of the primary image. Finally, clicking on this badge opens the primary image in a lightbox view. There are buttons that allow you to quickly fit the image to your browser window or scale it 1:1 with your display's pixels. This view supports standard zoom gestures and is also fully touch-compatible for those using the site on mobile, or the PWA.
+- **Window size:** Instagram saves the size of your browser window in a cookie called `wd`, and its server uses that to decide which copies of a photo to offer. In a small window, even the image's `src` can be a scaled down copy, and the primary image isn't offered at all. The script always reports a very large window (10000x10000), so the primary is offered no matter how big your window really is. Your page layout isn't affected.
+- **srcset:** In some parts of the UI, such as the Explore page, Instagram uses srcset attributes, which let the browser pick a smaller copy. The script blocks these site-wide.
+
+A small "HD" badge is added after the Like/Comment/Share buttons. Its color tells you about the photo you're currently looking at, including in carousels:
+
+| Badge | Meaning |
+|---|---|
+| Grey | The primary image was already being shown, with no srcset to remove. |
+| Blue | A srcset attribute was removed, and the primary image is still loading. |
+| Green | A srcset attribute was removed, and the primary image has loaded. |
+| Orange | Instagram sent a scaled down copy anyway. Try refreshing the page. |
+
+If you see that the color of badges has changed in a certain part of the UI, this is an indication that Instagram has changed how it loads images there.
+
+You can also check an image yourself by looking at the `stp` part of its address. A scaled down copy has a size in it, such as `stp=dst-jpg_e35_s480x480_tt6`, while the primary image doesn't, such as `stp=dst-jpg_e35_tt6`.
+
+Hovering on the badge displays a tooltip which explains what it means. It also shows a small overlay over the image displaying its resolution and aspect ratio. Finally, clicking on the badge opens the image in a lightbox view. There are buttons that allow you to quickly fit the image to your browser window or scale it 1:1 with your display's pixels. This view supports standard zoom gestures and is also touch-compatible for those using the site on mobile, or the PWA.
+
+A few things to know:
+
+- After installing or updating, refresh Instagram twice. The first load may still use your real window size.
+- If you use a small window, expect more data usage, since you'll be loading larger images.
+- The badge relies on Instagram's button labels, so it currently only works with Instagram set to English.
 
 ### Instagram Ghost Click Fix
 
