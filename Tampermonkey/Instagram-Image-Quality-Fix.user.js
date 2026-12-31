@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Image Quality Fix + Extras
 // @namespace    https://www.noirangel.photo
-// @version      2.0
+// @version      2.1
 // @description  Prevents Instagram from using srcset attributes anywhere on the site to load downscaled, lower-quality images. Also adds an status icon, an informational overlay, and a lightbox view for viewing photos in a larger view.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -22,6 +22,7 @@
     const ZOOM_SPEED = 0.005;
     const MIN_SCALE = 0.02;
     const MAX_SCALE = 25;
+    const REPORTED_WINDOW = '10000x10000'; // Window size to report to Instagram, larger than any photo it serves. See section 0
     const MIN_PHOTO_WIDTH = 150; // Anything narrower is an avatar or icon, not a post photo
 
     // Labels Instagram puts on its icons (English UI)
@@ -29,6 +30,27 @@
     const LIKE = labelSelector('Like', 'Unlike');
     const OTHER_ACTIONS = labelSelector('Comment', 'Repost', 'Share', 'Share Post', 'Direct');
     const SAVE = labelSelector('Save', 'Remove');
+
+    // ---------------------------------------------------------------------
+    // 0. Ask for full size photos
+    //
+    // Instagram saves the size of the browser window in a cookie called "wd", and
+    // its server uses that to decide which copies of a photo to offer. In a small
+    // window even src is a reduced copy, and the page never learns the address of
+    // the full one. So always report a large window, whatever Instagram writes.
+    // ---------------------------------------------------------------------
+    const cookieProperty = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+    Object.defineProperty(document, 'cookie', {
+        configurable: true,
+        get() { return cookieProperty.get.call(document); },
+        set(value) {
+            cookieProperty.set.call(document, String(value).replace(/^(\s*wd=)\d+x\d+/, `$1${REPORTED_WINDOW}`));
+        }
+    });
+    document.cookie = `wd=${REPORTED_WINDOW}; path=/; domain=.instagram.com; secure; max-age=604800`;
+
+    // Reduced copies have their size in the address, such as "p720x720" or "s1080x1080"
+    const isReducedCopy = (url) => /[?&]stp=[^&]*_[ps]\d+x\d+/.test(url);
 
     // ---------------------------------------------------------------------
     // 1. Block srcset
@@ -43,11 +65,11 @@
 
     const largestCandidate = (srcset) => {
         let best = '', bestSize = -1;
-        srcset.split(/,\s+/).forEach(entry => {
-            const [url, size] = entry.trim().split(/\s+/);
+        // Instagram separates entries with a bare comma, so go by the size that ends each one
+        for (const [, url, size] of srcset.matchAll(/(\S+)\s+([\d.]+[wx])\s*(?:,|$)/g)) {
             const value = parseFloat(size) || 0;
             if (url && value > bestSize) { best = url; bestSize = value; }
-        });
+        }
         return best;
     };
 
@@ -169,7 +191,8 @@
     const TOOLTIPS = {
         loading: 'Forcing full resolution...',
         forced: 'Full resolution image loaded',
-        native: 'Native quality: No intervention required'
+        native: 'Native quality: No intervention required',
+        reduced: 'Reduced copy: Instagram did not offer a larger one. Try refreshing'
     };
 
     const createElement = (tag, className, text) => {
@@ -201,7 +224,7 @@
         if (badge.style.display !== display) badge.style.display = display;
         if (!photo) return;
         const loaded = photo.complete && photo.naturalWidth > 0;
-        const state = !wasIntervened(photo) ? 'native' : loaded ? 'forced' : 'loading';
+        const state = isReducedCopy(photo.src) ? 'reduced' : !wasIntervened(photo) ? 'native' : loaded ? 'forced' : 'loading';
         if (badge.dataset.state === state) return;
         badge.dataset.state = state;
         badge.querySelector('.ig-hd-tooltip').textContent = TOOLTIPS[state];
@@ -247,14 +270,14 @@
 
         // With srcset gone, this is the true size of the file. It is 0 until the photo starts to arrive.
         const { naturalWidth: width, naturalHeight: height } = photo;
-        const size = `${width}x${height}`;
+        const size = `${width}x${height} ${isReducedCopy(photo.src)}`;
         if (overlay.dataset.size === size) return; // Already showing this
         overlay.dataset.size = size;
         if (!width) { overlay.replaceChildren(createElement('span', '', 'Checking...')); return; }
         const gcd = (a, b) => b ? gcd(b, a % b) : a;
         const divisor = gcd(width, height);
         overlay.replaceChildren(
-            createElement('span', '', 'Full Resolution'), `${width} x ${height}`,
+            createElement('span', '', isReducedCopy(photo.src) ? 'Reduced Copy' : 'Full Resolution'), `${width} x ${height}`,
             createElement('span', '', 'Aspect Ratio'), `${width / divisor}:${height / divisor}`
         );
     };
@@ -422,6 +445,7 @@
         }
         .ig-hd-badge[data-state="loading"] .ig-hd-badge-text { color: #0095f6; }
         .ig-hd-badge[data-state="forced"] .ig-hd-badge-text { color: #00c853; }
+        .ig-hd-badge[data-state="reduced"] .ig-hd-badge-text { color: #ff9500; }
         .ig-hd-badge[data-state="native"] .ig-hd-badge-text { color: #8e8e8e; opacity: 0.6; border-style: dotted; }
         .ig-hd-tooltip {
             position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%) translateY(-8px);
