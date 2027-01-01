@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.3.4
-// @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window.
+// @version      1.5.0
+// @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup on portrait displays.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=instagram.com
@@ -32,7 +32,41 @@
 
     const POST_PATH = /^\/(?:[^/]+\/)?(?:p|reel|tv)\/[^/]+/; // /p/ID/ and /username/p/ID/
     const PART = 'data-ig-layout';
+    const STACKED = 'data-ig-stacked'; // On the page, when the comments are below the photo
     const root = document.documentElement;
+    const MIN_COMMENTS = 'min(360px, 45vh)'; // Height of the comments, when they are below the photo
+    const getMinComments = () => Math.min(360, window.innerHeight * 0.45);
+
+    // ---------------------------------------------------------------------
+    // Comments on narrow windows and phones
+    //   On windows less than 768px wide, Instagram shows posts without their comments, and a link to them which only
+    //   leads back to the post. It picks that version by the width of the window, so while a post is open, tell it
+    //   that the window is wider. Everything else on the page is sized by the browser, and isn't affected.
+    // ---------------------------------------------------------------------
+    const WIDE = 1000;
+    const widthProperty = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const getWidth = () => (widthProperty && widthProperty.get ? widthProperty.get.call(window) : root.clientWidth);
+
+    // Typing a comment opens the keyboard, which can make the window much shorter. Don't switch layouts then.
+    let portrait = false;
+    const isPortrait = () => {
+        const active = document.activeElement;
+        if (!active || !active.matches('textarea, input, [contenteditable="true"]')) portrait = window.innerHeight > getWidth();
+        return portrait;
+    };
+
+    const isWidened = () => getWidth() < 768 && POST_PATH.test(location.pathname) && isPortrait();
+    if (widthProperty && widthProperty.configurable && widthProperty.get) {
+        Object.defineProperty(window, 'innerWidth', { ...widthProperty, get: () => (isWidened() ? WIDE : getWidth()) });
+    }
+
+    // Instagram only looks at the width again when the window is resized
+    let widened = false;
+    const updateWidth = () => {
+        if (widened === isWidened()) return;
+        widened = !widened;
+        window.dispatchEvent(new Event('resize'));
+    };
 
     // Instagram's generated class names change often, so the parts of the page are found
     // by how they are nested, then labelled with an attribute for the styles to use:
@@ -79,7 +113,7 @@
         while (el && el !== document.body) {
             const r = el.getBoundingClientRect();
             if (r.left <= 1 && r.height > window.innerHeight * 0.9) {
-                const width = r.width < window.innerWidth / 2 ? r.width : 0;
+                const width = r.width < getWidth() / 2 ? r.width : 0;
                 if (menuWidth === null || width < menuWidth) {
                     if (el.matches(':hover')) return menuWidth === null ? Math.min(width, 72) : menuWidth;
                     menuWidth = width;
@@ -94,7 +128,7 @@
     let applied = '';
 
     const clear = () => {
-        document.querySelectorAll(`[${PART}]`).forEach(el => el.removeAttribute(PART));
+        document.querySelectorAll(`[${PART}]`).forEach(el => { el.removeAttribute(PART); el.removeAttribute(STACKED); });
         applied = '';
     };
 
@@ -162,7 +196,7 @@
             } else if (shape) {
                 const width = settings.feed
                     ? Math.min(el.clientWidth - 2 * parseInt(GAP), Math.max(320, (window.innerHeight - shape.extra - parseInt(GAP)) * shape.ratio))
-                    : Math.min(470, window.innerWidth);
+                    : Math.min(470, getWidth());
                 heights.setSize(i, width / shape.ratio + shape.rest);
             } else if (rowHeight) {
                 heights.setSize(i, rowHeight);
@@ -291,7 +325,7 @@
     const updateMenu = () => {
         showSettings();
         // Not shown behind popups, which have their close button in the same corner
-        const show = window.innerWidth >= 768 && (location.pathname === '/' || PROFILE_PATH.test(location.pathname))
+        const show = getWidth() >= 768 && (location.pathname === '/' || PROFILE_PATH.test(location.pathname))
             && !document.querySelector('[role="dialog"]'); // Some don't change the address, such as when creating a post
         if (show && !menu) createMenu();
         if (show && !menu.isConnected && document.body) document.body.appendChild(menu);
@@ -350,7 +384,7 @@
     };
 
     const updateFeed = () => {
-        const main = isFeed() && window.innerWidth >= 768 ? document.querySelector('main') : null;
+        const main = isFeed() && getWidth() >= 768 ? document.querySelector('main') : null;
         const articles = main ? Array.from(main.querySelectorAll('article')) : [];
         if (!articles.length) { clearFeed(); return; }
 
@@ -393,7 +427,7 @@
     const updateProfile = () => {
         // Clicking a photo changes the address, but the profile is still there behind the popup
         const old = document.querySelector(`[${PROFILE}]`);
-        const main = window.innerWidth >= 768 && (old || PROFILE_PATH.test(location.pathname)) ? document.querySelector('main') : null;
+        const main = getWidth() >= 768 && (old || PROFILE_PATH.test(location.pathname)) ? document.querySelector('main') : null;
         const header = main && main.querySelector('header');
         let page = header && !header.closest('article') ? header : null;
         while (page && page.parentElement !== main) page = page.parentElement;
@@ -405,26 +439,103 @@
         if (!page.hasAttribute(PROFILE)) page.setAttribute(PROFILE, '');
     };
 
+    // ---------------------------------------------------------------------
+    // Popups, on windows that are taller than they are wide
+    //   With comments:     dialog > ... > frame > ... > row > (media + sidebar)
+    //   Without comments:  dialog > ... > frame > ... > box > article > (header + photo + buttons and caption)
+    //                      (on narrow windows, if Instagram changes how it picks between them)
+    // ---------------------------------------------------------------------
+    const POPUP = 'data-ig-popup';
+    const POPUP_MARGIN = 104; // Left and right together, for the arrows
+
+    const getShape = (el) => {
+        const { width, height } = el ? el.getBoundingClientRect() : { width: 0, height: 0 };
+        return height > 0 ? width / height : 0;
+    };
+
+    // Instagram always puts the comments beside the photo here, which leaves it very little room.
+    // Put them below it instead, whenever that makes the photo larger.
+    const findWidePopup = (width, height) => {
+        // Instagram sets the shape of the photo or video on the element around it
+        const media = document.querySelector('[role="dialog"] [style*="--x-aspectRatio"]');
+        const sidebar = media && Array.from(media.parentElement.children).find(el => el !== media && el.querySelector('section'));
+        if (!sidebar) return null;
+        const [x, y = 1] = media.style.getPropertyValue('--x-aspectRatio').split('/').map(Number);
+        let ratio = x / y;
+        // Landscape ones are given a square space, with empty bars. Use their own shape instead.
+        const own = getShape(media.firstElementChild);
+        if (own > ratio * 1.02 && own < 2) ratio = own;
+        const beside = Math.min(width - 128 - 405, (height - 48) * ratio); // Instagram's layout
+        const below = Math.min(width - POPUP_MARGIN, (height - 48 - getMinComments()) * ratio);
+        return below > beside ? { sized: media.parentElement, ratio, extra: getMinComments(), parts: { row: media.parentElement, media, sidebar } } : null;
+    };
+
+    // Instagram doesn't set a width here, so the popup is only as wide as the text under the photo
+    const findNarrowPopup = (height) => {
+        const article = document.querySelector('[role="dialog"] article');
+        if (!article || !article.querySelector('section')) return null;
+        let media = Array.from(article.querySelectorAll('img, video')).find(el => el.offsetWidth >= 150);
+        while (media && media !== article && !media.parentElement.querySelector('section')) media = media.parentElement;
+        const ratio = media && media !== article ? getShape(media) : 0;
+        if (!ratio) return null;
+        // Height of everything around the photo. Capped, so a long caption doesn't shrink the photo.
+        const extra = Math.min(Math.round(height * 0.4), article.offsetHeight - media.offsetHeight);
+        return { sized: article.parentElement, ratio, extra, parts: { box: article.parentElement } };
+    };
+
+    const updatePopup = () => {
+        const width = getWidth();
+        const height = window.innerHeight;
+        const found = !isPortrait() ? null : findWidePopup(width, height) || (width < 768 ? findNarrowPopup(height) : null);
+        const parts = found ? found.parts : {};
+        if (found) {
+            setVar(found.sized, '--ig-popup-ratio', `${Math.round(found.ratio * 1000) / 1000}`);
+            setVar(found.sized, '--ig-popup-extra', `${found.extra}px`);
+            // What keeps the popup 64px away from both sides
+            let frame = found.sized.parentElement;
+            while (frame && frame.getAttribute(POPUP) !== 'frame' && !getComputedStyle(frame).maxWidth.includes('128px')) {
+                frame = frame.getAttribute('role') === 'dialog' ? null : frame.parentElement;
+            }
+            if (frame) parts.frame = frame;
+        }
+        let changed = false;
+        document.querySelectorAll(`[${POPUP}]`).forEach(el => {
+            if (parts[el.getAttribute(POPUP)] !== el) { el.removeAttribute(POPUP); changed = true; }
+        });
+        Object.entries(parts).forEach(([name, el]) => {
+            if (el.getAttribute(POPUP) !== name) { el.setAttribute(POPUP, name); changed = true; }
+        });
+        if (changed) window.dispatchEvent(new Event('resize')); // Lets carousels measure themselves again
+    };
+
     const update = () => {
         timer = null;
+        updateWidth();
         if (!style.isConnected && document.head) document.head.appendChild(style);
         updateMenu();
         updateFeed();
         updateProfile();
+        updatePopup();
         // With a profile or the feed still on the page, this is a popup and not a standalone post page
-        const isPopup = !!document.querySelector(`[${PROFILE}], main article[${FEED}="post"]`);
+        const isPopup = !!document.querySelector(`[${PROFILE}], [${POPUP}], main article[${FEED}="post"]`);
         if (skipped !== location.pathname) skipped = null;
         const parts = !isPopup && !skipped && POST_PATH.test(location.pathname) ? findParts() : null;
         const ratio = parts ? getRatio(parts.media) : 0;
-        // On narrow windows Instagram stacks the comments under the photo. Leave that alone.
-        const sideBySide = parts && getComputedStyle(parts.row).flexDirection === 'row' && window.innerWidth >= 768;
+        // On narrow windows Instagram can stack the comments under the photo by itself. Leave that alone.
+        const sideBySide = parts && getComputedStyle(parts.row).flexDirection === 'row' && (getWidth() >= 768 || isWidened());
         if (!ratio || !sideBySide) { if (applied) undo(); return; }
 
         Object.entries(parts).forEach(([name, el]) => {
             if (el && el.getAttribute(PART) !== name) el.setAttribute(PART, name);
         });
         const menu = Math.round(getMenuWidth());
-        const state = `${ratio} ${menu}`;
+        // Put the comments below the photo on portrait displays, if that makes the photo larger
+        const space = getWidth() - menu;
+        const beside = Math.min(space - 72 - Math.min(500, Math.max(335, getWidth() * 0.24)), (window.innerHeight - 48) * ratio);
+        const below = Math.min(space - 48, (window.innerHeight - 48 - getMinComments()) * ratio);
+        const stacked = isPortrait() && below > beside;
+        parts.page.toggleAttribute(STACKED, stacked);
+        const state = `${ratio} ${menu} ${stacked}`;
         if (state === applied) return;
         applied = state;
         root.style.setProperty('--ig-ratio', ratio);
@@ -456,6 +567,19 @@
             width: var(--ig-media) !important; max-width: none !important; align-items: center !important;
         }
         [${PART}="sidebar"] { flex: none !important; width: var(--ig-sidebar) !important; max-width: none !important; }
+        /* Comments below the photo. Wraps instead of changing the direction, which is used to recognize the page. */
+        [${PART}="page"][${STACKED}] {
+            --ig-side: ${GAP};
+            --ig-media: min(100vw - var(--ig-menu) - 2 * var(--ig-side), (100vh - 2 * ${GAP} - ${MIN_COMMENTS}) * var(--ig-ratio));
+            --ig-width: var(--ig-media);
+            --ig-left: max(var(--ig-menu) + var(--ig-side), (100vw - var(--ig-width)) / 2);
+            [${PART}="row"] { flex-wrap: wrap !important; height: auto !important; max-height: none !important; }
+            [${PART}="sidebar"] {
+                box-sizing: border-box !important; width: 100% !important;
+                height: max(${MIN_COMMENTS}, min(100vh - 2 * ${GAP} - var(--ig-media) / var(--ig-ratio), 40vh)) !important;
+            }
+        }
+        @media (max-width: 767px) { [${PART}="page"][${STACKED}] { --ig-side: 0px; padding-top: 0 !important; overflow-x: clip !important; } }
         /* Opened from a comment notification, the page is built like the popups. The photo has no size of its own there. */
         article [${PART}="media"] > :first-child, article [${PART}="sidebar"] > :only-child { width: 100% !important; max-width: none !important; }
         [${PART}="more"] {
@@ -467,6 +591,26 @@
             box-sizing: border-box !important; max-width: none !important;
             width: calc(100% - var(--ig-profile-left)) !important; margin: 0 0 0 var(--ig-profile-left) !important;
         }
+        /* Popups on portrait displays */
+        [${POPUP}="frame"] { width: fit-content !important; max-width: none !important; margin-left: auto !important; margin-right: auto !important; }
+        [${POPUP}="row"], [${POPUP}="box"] {
+            --ig-popup-width: min(100vw - ${POPUP_MARGIN}px, (100vh - 48px - var(--ig-popup-extra)) * var(--ig-popup-ratio));
+            --ig-popup-height: calc(var(--ig-popup-width) / var(--ig-popup-ratio));
+            flex: none !important; width: var(--ig-popup-width) !important; max-width: none !important;
+        }
+        [${POPUP}="row"] { flex-direction: column !important; height: auto !important; margin: 0 auto !important; }
+        [${POPUP}="media"] {
+            flex: none !important; box-sizing: border-box !important; width: 100% !important; max-width: none !important;
+            height: var(--ig-popup-height) !important; min-height: 0 !important; max-height: none !important;
+            border-radius: 16px 16px 0 0 !important;
+        }
+        [${POPUP}="sidebar"] {
+            flex: none !important; box-sizing: border-box !important; width: 100% !important; min-width: 0 !important; max-width: none !important;
+            /* The rest of the window, but not so tall that it's mostly empty under wide photos */
+            height: min(100vh - 48px - var(--ig-popup-height), 40vh) !important;
+            border-radius: 0 0 16px 16px !important;
+        }
+        [${POPUP}="media"] > *, [${POPUP}="media"] > * > *, [${POPUP}="sidebar"] > * { border-radius: 0 !important; }
         /* Main feed. When scrolling up, Instagram re-creates the post above, which is too tall until it has been scaled.
            Without overflow-anchor, the browser moves the page down to make up for that, so you can't scroll up. */
         [${SETTINGS}~="feed"] {
@@ -520,6 +664,8 @@
             updateFeed();
             holdView();
         }
+        updateWidth();
+        if (POST_PATH.test(location.pathname)) updatePopup(); // Right away, so popups don't change size after opening
         schedule();
     };
 

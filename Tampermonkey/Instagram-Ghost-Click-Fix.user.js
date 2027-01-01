@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Ghost Click Fix
 // @namespace    https://www.noirangel.photo
-// @version      2.7
+// @version      2.8
 // @description  Fixes a bug on Instagram's website with touch screens, where tapping outside of a popup to close it also taps whatever is underneath, and photos and the menu on the left get stuck looking selected.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -39,7 +39,7 @@
         const { width, height } = el.getBoundingClientRect();
         tap = {
             el, popups, x: event.clientX, y: event.clientY,
-            onBackground: width >= window.innerWidth * 0.9 && height >= window.innerHeight * 0.9
+            onBackground: width >= document.documentElement.clientWidth * 0.9 && height >= window.innerHeight * 0.9
         };
         // The background may be removed before the tap ends, and then only the background itself is told about it
         el.addEventListener('touchend', onTouchEnd, { passive: false });
@@ -86,7 +86,7 @@
     const getMenu = () => {
         for (let el = getHomeLink(); el && el !== document.body; el = el.parentElement) {
             const { left, width, height } = el.getBoundingClientRect();
-            if (left <= 1 && height > window.innerHeight * 0.9) return width < window.innerWidth / 2 ? el : null;
+            if (left <= 1 && height > window.innerHeight * 0.9) return width < document.documentElement.clientWidth / 2 ? el : null;
         }
         return null;
     };

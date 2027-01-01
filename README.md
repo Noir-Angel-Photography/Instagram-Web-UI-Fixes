@@ -57,7 +57,9 @@ Everything adjusts as you resize the window.
 
 To change any of this, hover over the small gear at the top right of the feed or a profile (or tap it on a touch screen). You can turn scaling off for the feed or for profiles, and choose whether the column beside the feed stays on screen, scrolls away, or is hidden, which leaves more room for wide photos. Your choices are saved in your browser, so they survive updates to the script, but clearing Instagram's site data resets them.
 
-The popup you get when clicking a photo in a profile grid is left alone, as is the stacked layout Instagram uses in narrow windows and on phones.
+The popup you get when clicking a photo in a profile grid already fills landscape screens, so it is left alone there. On portrait screens, Instagram makes it tiny, either by still putting the comments beside the photo, or on phones, by making the popup only as wide as the text under the photo. This script puts the comments below the photo, and makes the popup as wide as your screen allows.
+
+On phones and other narrow windows, Instagram also leaves the comments out of posts entirely, and "View all comments" only leads back to the same post, so there is no way to read them. This script brings them back, below the photo, both in popups and when a post is opened in its own page.
 
 ---
 Everything below this point is still under construction.
