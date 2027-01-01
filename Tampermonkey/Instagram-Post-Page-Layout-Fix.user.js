@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.3.1
+// @version      1.3.2
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -172,8 +172,24 @@
             const { top, bottom, height } = el.getBoundingClientRect();
             if (height < 100) return;
             const distance = Math.max(0, top - center, center - bottom);
-            if (!view || distance < view.distance) view = { el, distance, below: top > center, part: Math.min(1, Math.max(0, (center - top) / height)) };
+            if (!view || distance < view.distance) {
+                view = {
+                    el, distance, below: top > center,
+                    part: Math.min(1, Math.max(0, (center - top) / height)),
+                    position: top + window.scrollY
+                };
+            }
         });
+    };
+
+    // When Instagram loads or unloads posts above, their real heights can differ a little from the ones it
+    // remembered. Move the page by the same amount, so what you're looking at doesn't shift.
+    const holdView = () => {
+        if (!settings.feed || !view || !view.el.isConnected || window.scrollY <= 0) return;
+        const shift = view.el.getBoundingClientRect().top + window.scrollY - view.position;
+        if (Math.abs(shift) < 1) return;
+        view.position += shift;
+        window.scrollBy(0, shift);
     };
 
     const restoreView = () => {
@@ -184,6 +200,7 @@
             const { top, height } = el.getBoundingClientRect();
             const change = top + part * height - window.innerHeight / 2 - (below ? distance : -distance);
             if (Math.abs(change) >= 1) window.scrollBy(0, change);
+            if (view) view.position = view.el.getBoundingClientRect().top + window.scrollY;
         };
         const found = findList(el);
         if (!found) { move(); return; }
@@ -303,7 +320,10 @@
         const known = measured.get(article);
         if (known && known.box.isConnected && article.contains(known.box)) return known;
         setAttr(article, 'measure'); // Back to Instagram's own width while measuring
-        const media = Array.from(article.querySelectorAll('img, video')).find(el => el.getBoundingClientRect().width >= 200);
+        // Videos have an empty box of the right shape until they load
+        const isLarge = (el) => el.getBoundingClientRect().width >= 200;
+        const media = Array.from(article.querySelectorAll('img, video')).find(isLarge)
+            || Array.from(article.querySelectorAll('[style*="min(470px"]')).find(isLarge);
         if (!media) return null;
         let box = media;
         while (box.parentElement !== article && !box.parentElement.querySelector('section')) box = box.parentElement;
@@ -479,9 +499,12 @@
     `;
 
     // New feed posts are scaled right away, before they are drawn, so the page doesn't jump
+    const isPost = (node) => node.nodeType === 1 && (node.tagName === 'ARTICLE' || !!node.querySelector('article'));
     const onMutations = (mutations) => {
-        if (isFeed() && mutations.some(m => Array.from(m.addedNodes).some(n =>
-            n.nodeType === 1 && (n.tagName === 'ARTICLE' || n.querySelector('article'))))) updateFeed();
+        if (isFeed() && mutations.some(m => Array.from(m.addedNodes).some(isPost) || Array.from(m.removedNodes).some(isPost))) {
+            updateFeed();
+            holdView();
+        }
         schedule();
     };
 
