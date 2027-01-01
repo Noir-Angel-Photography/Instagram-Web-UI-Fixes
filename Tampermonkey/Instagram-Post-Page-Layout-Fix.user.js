@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.1
+// @version      1.1.1
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -245,8 +245,9 @@
             box-sizing: border-box !important; max-width: none !important;
             width: calc(100% - var(--ig-profile-left)) !important; margin: 0 0 0 var(--ig-profile-left) !important;
         }
-        /* Main feed */
-        [${FEED}="row"] { box-sizing: border-box !important; padding-left: var(--ig-menu) !important; }
+        /* Main feed. When scrolling up, Instagram re-creates the post above, which is too tall until it has been scaled.
+           Without overflow-anchor, the browser moves the page down to make up for that, so you can't scroll up. */
+        [${FEED}="row"] { box-sizing: border-box !important; padding-left: var(--ig-menu) !important; overflow-anchor: none !important; }
         [${FEED}="column"] { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; }
         [${FEED}="wide"] { width: 100% !important; max-width: none !important; }
         [${FEED}="post"] {
