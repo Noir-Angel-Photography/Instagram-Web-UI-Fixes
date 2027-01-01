@@ -43,7 +43,7 @@ It happens because Instagram closes the post as soon as you lift your finger, bu
 
 It also fixes two things that get stuck when using touch: photos in a grid staying greyed out after you open and close them, and the menu on the left staying open after you close notifications or a popup you opened from it. Both happen because Instagram expects a mouse or keyboard to move away afterwards, which never happens with touch.
 
-Finally, tapping and holding acts like hovering with a mouse until you lift your finger. For example, holding a photo in a grid shows its likes and comments, without opening it when you let go.
+Finally, tapping and holding acts like hovering with a mouse. Holding a photo in a grid shows its likes and comments until you touch the screen again, without opening the photo or your browser's own menu for links.
 
 ### Instagram Post Page Layout Fix
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Ghost Click Fix
 // @namespace    https://www.noirangel.photo
-// @version      2.5
+// @version      2.6
 // @description  Fixes a bug on Instagram's website with touch screens, where tapping outside of a popup to close it also taps whatever is underneath, and photos and the menu on the left get stuck looking selected.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -129,11 +129,11 @@
         if (event.pointerType !== 'mouse' && event.isPrimary && (!getMenu() || getPopups().length)) watchMenu();
     }, true);
 
-    // Tap and hold acts like hovering with a mouse, until you lift your finger. It starts before the browser's own
-    // menu for links and images shows up.
+    // Tap and hold acts like hovering with a mouse. On photos it lasts until you touch the screen again, since your
+    // finger covers the likes and comments. On everything else it lasts until you lift your finger.
     const HOLD_TIME = 250; // Milliseconds
     let hold = null;
-    let onlyHover = false; // Don't count letting go as a tap
+    let onlyHover = false; // Don't count letting go as a tap, or show the browser's own menu
 
     // Photos in a grid, and the menu on the left. Not other buttons, where a slow tap should still work.
     const isPhoto = (el) => !!el.closest('main a[href*="/p/"], main a[href*="/reel/"]');
@@ -169,7 +169,8 @@
         current.timer = setTimeout(() => {
             current.hovering = true;
             current.inMenu = isInMenu(current.el);
-            onlyHover = current.inMenu || isPhoto(current.el);
+            current.stays = !current.inMenu && isPhoto(current.el);
+            onlyHover = current.inMenu || current.stays;
             sendHover(current, ['pointerover', 'mouseover', 'mousemove']);
         }, HOLD_TIME);
         hold = current;
@@ -178,7 +179,16 @@
     window.addEventListener('pointermove', (event) => {
         if (hold && event.isTrusted && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) { endHold(); onlyHover = false; } // Scrolling
     }, { capture: true, passive: true });
-    ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(type => window.addEventListener(type, endHold, { capture: true, passive: true }));
+    ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(type => window.addEventListener(type, () => {
+        if (hold && !(hold.hovering && hold.stays)) endHold();
+    }, { capture: true, passive: true }));
+
+    // The browser's own menu for links and images, and dragging them, would both cut the hold short
+    ['contextmenu', 'dragstart'].forEach(type => window.addEventListener(type, (event) => {
+        if (!onlyHover) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true));
 
     window.addEventListener('touchend', (event) => {
         if (!onlyHover) return;
