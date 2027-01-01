@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.3
+// @version      1.3.1
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -99,6 +99,101 @@
     };
 
     // ---------------------------------------------------------------------
+    // Keeping your place when sizes change
+    //   Instagram only keeps the posts (or rows of thumbnails) around you on the page. It remembers the
+    //   heights of the others, and uses them to work out where you are. When sizes change, it has to be
+    //   given the new heights, or it jumps to a different part of the page.
+    // ---------------------------------------------------------------------
+    const shapes = new WeakMap(); // Instagram's store of heights -> shapes of the posts seen so far
+    let view = null;              // What you're looking at, and where it is in the window
+
+    // Instagram's list, from any element inside of it. Returns null if Instagram changes how it works.
+    const findList = (el) => {
+        while (el && !(el.style.paddingTop && el.style.paddingBottom && el.style.flexDirection === 'column')) el = el.parentElement;
+        const key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+        let fiber = key ? el[key] : null;
+        for (let i = 0; fiber && i < 12; i++, fiber = fiber.return) {
+            const list = fiber.stateNode;
+            if (!list || typeof list.forceUpdate !== 'function' || !list.state || typeof list.state.renderStart !== 'number') continue;
+            const heights = [list.props.sizeCache, ...Object.values(list)].find(v => v && typeof v.setSize === 'function' && typeof v.getSize === 'function');
+            const start = list.state.renderStart;
+            const count = list.props.itemCount;
+            if (!heights || Math.min(list.state.renderEnd, count) - start !== el.children.length) return null;
+            return { el, list, heights, start, count };
+        }
+        return null;
+    };
+
+    const getHeight = (el) => el.getBoundingClientRect().height;
+
+    // Called with the posts on the page, so their heights are known after they are unloaded
+    const saveShapes = (articles) => {
+        const found = findList(articles[0]);
+        if (!found) return;
+        if (!shapes.has(found.heights)) shapes.set(found.heights, new Map());
+        Array.from(found.el.children).forEach((el, i) => {
+            const info = measured.get(el);
+            if (info && info.box.isConnected && getHeight(info.box) > 100) {
+                shapes.get(found.heights).set(found.start + i, { ...info, rest: getHeight(el) - getHeight(info.box) });
+            }
+        });
+    };
+
+    const updateHeights = ({ el, heights, start, count }) => {
+        const items = Array.from(el.children);
+        const known = shapes.get(heights);
+        const rowHeight = known ? 0 : Math.max(0, ...items.map(getHeight)); // Rows of thumbnails are all the same height
+        for (let i = 0; i < count; i++) {
+            const item = items[i - start];
+            const shape = known && known.get(i);
+            if (item) {
+                heights.setSize(i, getHeight(item));
+            } else if (shape) {
+                const width = settings.feed
+                    ? Math.min(el.clientWidth - 2 * parseInt(GAP), Math.max(320, (window.innerHeight - shape.extra - parseInt(GAP)) * shape.ratio))
+                    : Math.min(470, window.innerWidth);
+                heights.setSize(i, width / shape.ratio + shape.rest);
+            } else if (rowHeight) {
+                heights.setSize(i, rowHeight);
+            }
+        }
+        // The space that stands in for the posts above. Instagram sets this too, but only after the page has been drawn once.
+        let above = 0;
+        for (let i = 0; i < start; i++) above += heights.getSize(i);
+        el.style.paddingTop = `${above}px`;
+    };
+
+    // Remembers which post or thumbnail is at the center of the window, and which part of it
+    const saveView = () => {
+        view = null;
+        if (window.scrollY <= 0) return;
+        const center = window.innerHeight / 2;
+        document.querySelectorAll(`main article[${FEED}="post"], [${PROFILE}] a`).forEach(el => {
+            const { top, bottom, height } = el.getBoundingClientRect();
+            if (height < 100) return;
+            const distance = Math.max(0, top - center, center - bottom);
+            if (!view || distance < view.distance) view = { el, distance, below: top > center, part: Math.min(1, Math.max(0, (center - top) / height)) };
+        });
+    };
+
+    const restoreView = () => {
+        if (!view || !view.el.isConnected) return;
+        const { el, distance, below, part } = view;
+        const move = () => {
+            if (!el.isConnected) return;
+            const { top, height } = el.getBoundingClientRect();
+            const change = top + part * height - window.innerHeight / 2 - (below ? distance : -distance);
+            if (Math.abs(change) >= 1) window.scrollBy(0, change);
+        };
+        const found = findList(el);
+        if (!found) { move(); return; }
+        updateHeights(found);
+        move();
+        found.list.forceUpdate(move);
+        requestAnimationFrame(move); // In case the browser moved the page as well
+    };
+
+    // ---------------------------------------------------------------------
     // Settings menu
     // ---------------------------------------------------------------------
     const STORAGE_KEY = 'ig-layout-settings';
@@ -121,16 +216,11 @@
         if (root.getAttribute(SETTINGS) !== value) root.setAttribute(SETTINGS, value);
     };
 
-    // Apply new settings, keeping the post or row of thumbnails you're looking at in place
     const changeSettings = (changes) => {
-        const target = Array.from(document.querySelectorAll('main article, main a')).find(el => {
-            const r = el.getBoundingClientRect();
-            return r.height > 100 && r.bottom > window.innerHeight * 0.3;
-        });
-        const top = target && target.getBoundingClientRect().top;
+        saveView();
         settings = { ...settings, ...changes };
         showSettings();
-        if (target && window.scrollY > 0) window.scrollBy(0, target.getBoundingClientRect().top - top);
+        restoreView();
         window.dispatchEvent(new Event('resize')); // Lets carousels measure themselves again
     };
 
@@ -256,6 +346,7 @@
             setAttr(article, 'post');
             setAttr(info.box, 'media');
         });
+        saveShapes(articles);
         changed = setVar(root, '--ig-menu', `${Math.round(getMenuWidth())}px`) || changed;
         if (changed) window.dispatchEvent(new Event('resize')); // Lets carousels measure themselves again
     };
@@ -399,9 +490,11 @@
     window.addEventListener('resize', (event) => {
         schedule();
         if (!event.isTrusted) return; // Sent by this script
+        restoreView();
         clearTimeout(settled);
-        settled = setTimeout(() => { menuWidth = null; schedule(); }, 500); // The menu can change size too
+        settled = setTimeout(() => { menuWidth = null; update(); restoreView(); }, 500); // The menu can change size too
     });
+    window.addEventListener('scroll', saveView, { passive: true });
     document.addEventListener('loadedmetadata', schedule, true);
     schedule();
 })();
