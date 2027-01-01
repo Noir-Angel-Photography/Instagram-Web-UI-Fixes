@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.1.1
+// @version      1.2
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -22,6 +22,7 @@
     const GAP = '24px';                                // Space around the post
     const SIDEBAR_WIDTH = 'clamp(335px, 24vw, 500px)'; // Comments column
     const SCALE_FEED = true;                           // Also scale up posts in the main feed
+    const FEED_SIDEBAR = 'sticky';                     // Account and suggestions beside the feed: 'sticky' (stays on screen), 'normal' or 'hidden'
     const SCALE_PROFILE = true;                        // Also widen the grid on profiles
 
     const POST_PATH = /^\/(?:[^/]+\/)?(?:p|reel|tv)\/[^/]+/; // /p/ID/ and /username/p/ID/
@@ -151,6 +152,7 @@
         if (column.parentElement === main) { clearFeed(); return; }
         setAttr(column, 'column');
         setAttr(column.parentElement, 'row');
+        Array.from(column.parentElement.children).forEach(el => { if (el !== column) setAttr(el, 'sidebar'); });
 
         let changed = false;
         articles.forEach(article => {
@@ -250,6 +252,13 @@
         [${FEED}="row"] { box-sizing: border-box !important; padding-left: var(--ig-menu) !important; overflow-anchor: none !important; }
         [${FEED}="column"] { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; }
         [${FEED}="wide"] { width: 100% !important; max-width: none !important; }
+        ${{
+            sticky: `[${FEED}="sidebar"] {
+                position: sticky !important; top: 0 !important; align-self: flex-start !important;
+                max-height: 100vh !important; overflow-y: auto !important; scrollbar-width: none !important;
+            }`,
+            hidden: `[${FEED}="sidebar"] { display: none !important; }`
+        }[FEED_SIDEBAR] || ''}
         [${FEED}="post"] {
             box-sizing: border-box !important; max-width: calc(100% - 2 * ${GAP}) !important;
             width: max(320px, (100vh - var(--ig-extra) - ${GAP}) * var(--ig-ratio)) !important;
