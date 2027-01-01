@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.3.2
+// @version      1.3.3
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -280,7 +280,8 @@
     const updateMenu = () => {
         showSettings();
         // Not shown behind popups, which have their close button in the same corner
-        const show = window.innerWidth >= 768 && (location.pathname === '/' || PROFILE_PATH.test(location.pathname));
+        const show = window.innerWidth >= 768 && (location.pathname === '/' || PROFILE_PATH.test(location.pathname))
+            && !document.querySelector('[role="dialog"]'); // Some don't change the address, such as when creating a post
         if (show && !menu) createMenu();
         if (show && !menu.isConnected && document.body) document.body.appendChild(menu);
         if (menu && menu.hidden === show) menu.hidden = !show;

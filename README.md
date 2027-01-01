@@ -37,7 +37,13 @@ A few things to know:
 
 ### Instagram Ghost Click Fix
 
-This is the first of hopefully many quality-of-life fixes for anyone following my advice to use the Instagram PWA rather than the app. The web UI has a bug when using touch to navigate. If you open a post from someone's profile grid and attempt to tap outside of the post to return to the grid, tapping anywhere that shows the profile grid underneath will trigger a series of events that ends with you being returned to the Instagram homepage. This is quite annoying for navigating the site. This script simply blocks this from happening.
+This is the first of hopefully many quality-of-life fixes for anyone following my advice to use the Instagram PWA rather than the app. The web UI has a bug when using touch to navigate. If you open a post from someone's profile grid and tap outside of the post to return to the grid, tapping anywhere that shows the profile grid underneath can open another post, or send you back to the Instagram homepage. This is quite annoying for navigating the site.
+
+It happens because Instagram closes the post as soon as you lift your finger, but right after that, the browser acts as if a mouse moved there and clicked. By then the post is gone, so the grid gets the click, and whatever you tapped looks like a mouse is still hovering over it. This script stops that for taps on the background. Buttons and everything inside of popups, such as when creating a post, still work normally.
+
+It also fixes two things that get stuck when using touch: photos in a grid staying greyed out after you open and close them, and the menu on the left staying open after you close notifications or a popup you opened from it. Both happen because Instagram expects a mouse or keyboard to move away afterwards, which never happens with touch.
+
+Finally, tapping and holding acts like hovering with a mouse until you lift your finger. For example, holding a photo in a grid shows its likes and comments, without opening it when you let go.
 
 ### Instagram Post Page Layout Fix
 
