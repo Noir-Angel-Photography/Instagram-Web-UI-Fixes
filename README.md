@@ -43,7 +43,11 @@ This is the first of hopefully many quality-of-life fixes for anyone following m
 
 When you open a post in its own page (by refreshing a post, following a link, or tapping a notification), Instagram limits it to a small box no more than 815 pixels wide, however large your screen is, with "More posts from" pushed up underneath it. This script makes the photo or video as large as your window allows, moves "More posts from" below it, and shows those thumbnails in a single row if your window is wide enough.
 
-It only changes these standalone pages. The feed, profiles, and the popup you get when clicking a photo in a profile grid are left alone, as is the stacked layout Instagram uses in narrow windows and on phones.
+It also scales up posts in the main feed, which Instagram limits to 470 pixels wide. Each photo, video or carousel is made as large as it can be while the whole post still fits in your window, so you can see it without scrolling. On profiles, the grid is widened to fill the window. Instagram still decides how many columns to show based on your window size, so only the size of the thumbnails changes.
+
+Everything adjusts as you resize the window. To leave the feed or profiles alone, change `SCALE_FEED` or `SCALE_PROFILE` to `false` near the top of the script.
+
+The popup you get when clicking a photo in a profile grid is left alone, as is the stacked layout Instagram uses in narrow windows and on phones.
 
 ---
 Everything below this point is still under construction.
