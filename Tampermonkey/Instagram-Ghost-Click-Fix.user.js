@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Ghost Click Fix
 // @namespace    https://www.noirangel.photo
-// @version      2.6
+// @version      2.7
 // @description  Fixes a bug on Instagram's website with touch screens, where tapping outside of a popup to close it also taps whatever is underneath, and photos and the menu on the left get stuck looking selected.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -182,6 +182,11 @@
     ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(type => window.addEventListener(type, () => {
         if (hold && !(hold.hovering && hold.stays)) endHold();
     }, { capture: true, passive: true }));
+
+    // When you lift your finger, the browser says that it left the photo, and Instagram hides the likes and comments
+    ['pointerout', 'pointercancel'].forEach(type => window.addEventListener(type, (event) => {
+        if (hold && hold.hovering && hold.stays && event.pointerType !== 'mouse') event.stopImmediatePropagation();
+    }, true));
 
     // The browser's own menu for links and images, and dragging them, would both cut the hold short
     ['contextmenu', 'dragstart'].forEach(type => window.addEventListener(type, (event) => {
