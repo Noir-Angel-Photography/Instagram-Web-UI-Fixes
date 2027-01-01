@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.2
+// @version      1.3
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -21,9 +21,14 @@
     // ---------------------------------------------------------------------
     const GAP = '24px';                                // Space around the post
     const SIDEBAR_WIDTH = 'clamp(335px, 24vw, 500px)'; // Comments column
-    const SCALE_FEED = true;                           // Also scale up posts in the main feed
-    const FEED_SIDEBAR = 'sticky';                     // Account and suggestions beside the feed: 'sticky' (stays on screen), 'normal' or 'hidden'
-    const SCALE_PROFILE = true;                        // Also widen the grid on profiles
+
+    // These can be changed on the page, in the menu at the top right of the feed and of profiles.
+    // What you choose there is saved in your browser, and used instead of these.
+    const DEFAULTS = {
+        feed: true,        // Scale up posts in the main feed
+        sidebar: 'sticky', // Account and suggestions beside the feed: 'sticky' (stays on screen), 'normal' or 'hidden'
+        profile: true      // Widen the grid on profiles
+    };
 
     const POST_PATH = /^\/(?:[^/]+\/)?(?:p|reel|tv)\/[^/]+/; // /p/ID/ and /username/p/ID/
     const PART = 'data-ig-layout';
@@ -94,6 +99,94 @@
     };
 
     // ---------------------------------------------------------------------
+    // Settings menu
+    // ---------------------------------------------------------------------
+    const STORAGE_KEY = 'ig-layout-settings';
+    const SETTINGS = 'data-ig-settings'; // Lists what is turned on, for the styles to use
+    const MENU = 'ig-layout-menu';
+
+    const loadSettings = () => {
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) { /* Use the defaults */ }
+        const result = { ...DEFAULTS };
+        if (saved && typeof saved.feed === 'boolean') result.feed = saved.feed;
+        if (saved && typeof saved.profile === 'boolean') result.profile = saved.profile;
+        if (saved && ['sticky', 'normal', 'hidden'].includes(saved.sidebar)) result.sidebar = saved.sidebar;
+        return result;
+    };
+    let settings = loadSettings();
+
+    const showSettings = () => {
+        const value = `${settings.feed ? 'feed ' : ''}${settings.profile ? 'profile ' : ''}sidebar-${settings.sidebar}`;
+        if (root.getAttribute(SETTINGS) !== value) root.setAttribute(SETTINGS, value);
+    };
+
+    // Apply new settings, keeping the post or row of thumbnails you're looking at in place
+    const changeSettings = (changes) => {
+        const target = Array.from(document.querySelectorAll('main article, main a')).find(el => {
+            const r = el.getBoundingClientRect();
+            return r.height > 100 && r.bottom > window.innerHeight * 0.3;
+        });
+        const top = target && target.getBoundingClientRect().top;
+        settings = { ...settings, ...changes };
+        showSettings();
+        if (target && window.scrollY > 0) window.scrollBy(0, target.getBoundingClientRect().top - top);
+        window.dispatchEvent(new Event('resize')); // Lets carousels measure themselves again
+    };
+
+    const create = (tag, props, ...children) => {
+        const el = Object.assign(document.createElement(tag), props);
+        el.append(...children);
+        return el;
+    };
+
+    const syncs = [];
+    const createOption = (type, text, isOn, getChanges) => {
+        const input = create('input', { type, name: type === 'radio' ? MENU : '' });
+        syncs.push(() => { input.checked = isOn(); });
+        input.addEventListener('change', () => {
+            changeSettings(getChanges(input.checked));
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (e) { /* Lasts until you leave the page */ }
+        });
+        return create('label', {}, input, text);
+    };
+
+    let menu = null;
+    const createMenu = () => {
+        const button = create('button', { type: 'button', textContent: '\u2699\uFE0E' });
+        button.setAttribute('aria-label', 'Layout settings');
+        const sidebarOption = (text, value) => createOption('radio', text, () => settings.sidebar === value, () => ({ sidebar: value }));
+        menu = create('div', { id: MENU }, button, create('div', {}, create('div', {},
+            create('b', {}, 'Scale to window'),
+            createOption('checkbox', 'Feed posts', () => settings.feed, feed => ({ feed })),
+            createOption('checkbox', 'Profile grid', () => settings.profile, profile => ({ profile })),
+            create('b', {}, 'Suggestions beside the feed'),
+            sidebarOption('Stay on screen', 'sticky'),
+            sidebarOption('Scroll away', 'normal'),
+            sidebarOption('Hidden', 'hidden'))));
+        // For touch screens, which can't hover
+        button.addEventListener('click', () => menu.classList.toggle('open'));
+        document.addEventListener('pointerdown', (event) => { if (!menu.contains(event.target)) menu.classList.remove('open'); });
+        syncs.forEach(sync => sync());
+    };
+
+    const updateMenu = () => {
+        showSettings();
+        // Not shown behind popups, which have their close button in the same corner
+        const show = window.innerWidth >= 768 && (location.pathname === '/' || PROFILE_PATH.test(location.pathname));
+        if (show && !menu) createMenu();
+        if (show && !menu.isConnected && document.body) document.body.appendChild(menu);
+        if (menu && menu.hidden === show) menu.hidden = !show;
+    };
+
+    // Changed in another tab
+    window.addEventListener('storage', (event) => {
+        if (event.key !== STORAGE_KEY && event.key !== null) return;
+        changeSettings(loadSettings());
+        syncs.forEach(sync => sync());
+    });
+
+    // ---------------------------------------------------------------------
     // Main feed
     //   main > row > (feed column > ... > list > articles) + suggestions
     //   article > ... > (header + media + buttons and caption)
@@ -135,7 +228,7 @@
     };
 
     const updateFeed = () => {
-        const main = SCALE_FEED && isFeed() && window.innerWidth >= 768 ? document.querySelector('main') : null;
+        const main = isFeed() && window.innerWidth >= 768 ? document.querySelector('main') : null;
         const articles = main ? Array.from(main.querySelectorAll('article')) : [];
         if (!articles.length) { clearFeed(); return; }
 
@@ -177,7 +270,7 @@
     const updateProfile = () => {
         // Clicking a photo changes the address, but the profile is still there behind the popup
         const old = document.querySelector(`[${PROFILE}]`);
-        const main = SCALE_PROFILE && window.innerWidth >= 768 && (old || PROFILE_PATH.test(location.pathname)) ? document.querySelector('main') : null;
+        const main = window.innerWidth >= 768 && (old || PROFILE_PATH.test(location.pathname)) ? document.querySelector('main') : null;
         const header = main && main.querySelector('header');
         let page = header && !header.closest('article') ? header : null;
         while (page && page.parentElement !== main) page = page.parentElement;
@@ -192,6 +285,7 @@
     const update = () => {
         timer = null;
         if (!style.isConnected && document.head) document.head.appendChild(style);
+        updateMenu();
         updateFeed();
         updateProfile();
         // With a profile or the feed still on the page, this is a popup and not a standalone post page
@@ -243,32 +337,49 @@
             width: var(--ig-width) !important; margin: 0 0 0 var(--ig-left) !important;
         }
         /* Profiles */
-        [${PROFILE}] {
+        [${SETTINGS}~="profile"] [${PROFILE}] {
             box-sizing: border-box !important; max-width: none !important;
             width: calc(100% - var(--ig-profile-left)) !important; margin: 0 0 0 var(--ig-profile-left) !important;
         }
         /* Main feed. When scrolling up, Instagram re-creates the post above, which is too tall until it has been scaled.
            Without overflow-anchor, the browser moves the page down to make up for that, so you can't scroll up. */
-        [${FEED}="row"] { box-sizing: border-box !important; padding-left: var(--ig-menu) !important; overflow-anchor: none !important; }
-        [${FEED}="column"] { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; }
-        [${FEED}="wide"] { width: 100% !important; max-width: none !important; }
-        ${{
-            sticky: `[${FEED}="sidebar"] {
-                position: sticky !important; top: 0 !important; align-self: flex-start !important;
-                max-height: 100vh !important; overflow-y: auto !important; scrollbar-width: none !important;
-            }`,
-            hidden: `[${FEED}="sidebar"] { display: none !important; }`
-        }[FEED_SIDEBAR] || ''}
-        [${FEED}="post"] {
-            box-sizing: border-box !important; max-width: calc(100% - 2 * ${GAP}) !important;
-            width: max(320px, (100vh - var(--ig-extra) - ${GAP}) * var(--ig-ratio)) !important;
-            margin-left: auto !important; margin-right: auto !important;
+        [${SETTINGS}~="feed"] {
+            [${FEED}="row"] { box-sizing: border-box !important; padding-left: var(--ig-menu) !important; overflow-anchor: none !important; }
+            [${FEED}="column"] { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; }
+            [${FEED}="wide"] { width: 100% !important; max-width: none !important; }
+            [${FEED}="post"] {
+                box-sizing: border-box !important; max-width: calc(100% - 2 * ${GAP}) !important;
+                width: max(320px, (100vh - var(--ig-extra) - ${GAP}) * var(--ig-ratio)) !important;
+                margin-left: auto !important; margin-right: auto !important;
+            }
+            [${FEED}="measure"] { width: 470px !important; margin-left: auto !important; margin-right: auto !important; }
+            /* Instagram sets the width with min(470px, 100vw), on an element inside of the media box */
+            [${FEED}="media"], [${FEED}="media"] [style*="min(470px"], [${FEED}="media"] :has([style*="min(470px"]) {
+                width: 100% !important; max-width: none !important;
+            }
         }
-        [${FEED}="measure"] { width: 470px !important; margin-left: auto !important; margin-right: auto !important; }
-        /* Instagram sets the width with min(470px, 100vw), on an element inside of the media box */
-        [${FEED}="media"], [${FEED}="media"] [style*="min(470px"], [${FEED}="media"] :has([style*="min(470px"]) {
-            width: 100% !important; max-width: none !important;
+        [${SETTINGS}~="sidebar-sticky"] [${FEED}="sidebar"] {
+            position: sticky !important; top: 0 !important; align-self: flex-start !important;
+            max-height: 100vh !important; overflow-y: auto !important; scrollbar-width: none !important;
         }
+        [${SETTINGS}~="sidebar-hidden"] [${FEED}="sidebar"] { display: none !important; }
+        /* Settings menu */
+        #${MENU} { position: fixed; top: 8px; right: 8px; z-index: 50; font-size: 14px; line-height: 18px; color: rgb(var(--ig-primary-text, 128, 128, 128)); }
+        #${MENU}[hidden] { display: none; }
+        #${MENU} > button {
+            display: block; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: 50%;
+            background: none; color: inherit; font-size: 20px; line-height: 32px; cursor: pointer; opacity: 0.35; transition: opacity 0.15s;
+        }
+        #${MENU}:hover > button, #${MENU}.open > button, #${MENU} > button:focus-visible { opacity: 1; }
+        #${MENU} > div { display: none; padding-top: 4px; }
+        #${MENU}:hover > div, #${MENU}.open > div, #${MENU}:has(:focus-visible) > div { display: block; }
+        #${MENU} > div > div {
+            padding: 8px 16px 12px; border-radius: 12px; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+            background: rgb(var(--ig-elevated-background, 255, 255, 255)); border: 1px solid rgb(var(--ig-elevated-separator, 128, 128, 128));
+        }
+        #${MENU} b { display: block; margin: 8px 0 4px; font-size: 12px; font-weight: 600; opacity: 0.65; }
+        #${MENU} label { display: flex; align-items: center; gap: 10px; padding: 6px 0; cursor: pointer; }
+        #${MENU} input { width: 16px; height: 16px; margin: 0; accent-color: rgb(var(--ig-primary-button, 74, 93, 249)); cursor: pointer; }
         /* Put the thumbnails in one row when there is room, so they don't get huge */
         @media (min-width: 1600px) {
             [${PART}="grid"] { flex-direction: row !important; }
@@ -278,7 +389,7 @@
 
     // New feed posts are scaled right away, before they are drawn, so the page doesn't jump
     const onMutations = (mutations) => {
-        if (SCALE_FEED && isFeed() && mutations.some(m => Array.from(m.addedNodes).some(n =>
+        if (isFeed() && mutations.some(m => Array.from(m.addedNodes).some(n =>
             n.nodeType === 1 && (n.tagName === 'ARTICLE' || n.querySelector('article'))))) updateFeed();
         schedule();
     };
