@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Ghost Click Fix
 // @namespace    https://www.noirangel.photo
-// @version      2.8
+// @version      2.8.1
 // @description  Fixes a bug on Instagram's website with touch screens, where tapping outside of a popup to close it also taps whatever is underneath, and photos and the menu on the left get stuck looking selected.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -82,7 +82,8 @@
     // The notifications panel replaces the menu on the left. When the panel closes, the menu comes back opened up,
     // and only closes once the mouse and the keyboard focus have left it, which never happens with touch. So after a
     // tap that closes the panel, act as if both just left the menu. The same goes for popups opened from the menu.
-    const getHomeLink = () => document.querySelector('a[href="/"]');
+    // Links can have settings from the address of the page added to them, like /?hl=en for the language
+    const getHomeLink = () => document.querySelector('a[href="/"]') || document.querySelector('a[href^="/?"]');
     const getMenu = () => {
         for (let el = getHomeLink(); el && el !== document.body; el = el.parentElement) {
             const { left, width, height } = el.getBoundingClientRect();

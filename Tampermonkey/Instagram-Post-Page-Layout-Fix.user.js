@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.0
+// @version      1.6.1
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -117,11 +117,14 @@
     // it, so use the narrowest width seen since the window was last resized.
     let menuWidth = null;
     const getMenuWidth = () => {
-        let el = document.querySelector('a[href="/"]');
+        // Links can have settings from the address of the page added to them, like /?hl=en for the language
+        let el = document.querySelector('a[href="/"]') || document.querySelector('a[href^="/?"]');
         while (el && el !== document.body) {
             const r = el.getBoundingClientRect();
             if (r.left <= 1 && r.height > window.innerHeight * 0.9) {
-                const width = r.width < getWidth() / 2 ? r.width : 0;
+                // This is the whole page, so there is no menu, or it hasn't finished loading. Don't remember that.
+                if (r.width >= getWidth() / 2) return menuWidth || 0;
+                const { width } = r;
                 if (menuWidth === null || width < menuWidth) {
                     if (el.matches(':hover')) return menuWidth === null ? Math.min(width, 72) : menuWidth;
                     menuWidth = width;
@@ -700,5 +703,6 @@
     });
     window.addEventListener('scroll', saveView, { passive: true });
     document.addEventListener('loadedmetadata', schedule, true);
+    window.addEventListener('load', schedule); // The menu can get its size after everything is on the page
     schedule();
 })();
