@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.3.3
+// @version      1.3.4
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -96,6 +96,17 @@
     const clear = () => {
         document.querySelectorAll(`[${PART}]`).forEach(el => el.removeAttribute(PART));
         applied = '';
+    };
+
+    // If the layout stops this script from recognizing the page, it would be undone and applied again
+    // in an endless loop. When that happens, leave the page alone until you go to another one.
+    let undone = [];
+    let skipped = null;
+    const undo = () => {
+        clear();
+        const now = Date.now();
+        undone = undone.filter(time => now - time < 2000).concat(now);
+        if (undone.length >= 4) skipped = location.pathname;
     };
 
     // ---------------------------------------------------------------------
@@ -402,11 +413,12 @@
         updateProfile();
         // With a profile or the feed still on the page, this is a popup and not a standalone post page
         const isPopup = !!document.querySelector(`[${PROFILE}], main article[${FEED}="post"]`);
-        const parts = !isPopup && POST_PATH.test(location.pathname) ? findParts() : null;
+        if (skipped !== location.pathname) skipped = null;
+        const parts = !isPopup && !skipped && POST_PATH.test(location.pathname) ? findParts() : null;
         const ratio = parts ? getRatio(parts.media) : 0;
         // On narrow windows Instagram stacks the comments under the photo. Leave that alone.
         const sideBySide = parts && getComputedStyle(parts.row).flexDirection === 'row' && window.innerWidth >= 768;
-        if (!ratio || !sideBySide) { if (applied) clear(); return; }
+        if (!ratio || !sideBySide) { if (applied) undo(); return; }
 
         Object.entries(parts).forEach(([name, el]) => {
             if (el && el.getAttribute(PART) !== name) el.setAttribute(PART, name);
@@ -444,6 +456,8 @@
             width: var(--ig-media) !important; max-width: none !important; align-items: center !important;
         }
         [${PART}="sidebar"] { flex: none !important; width: var(--ig-sidebar) !important; max-width: none !important; }
+        /* Opened from a comment notification, the page is built like the popups. The photo has no size of its own there. */
+        article [${PART}="media"] > :first-child, article [${PART}="sidebar"] > :only-child { width: 100% !important; max-width: none !important; }
         [${PART}="more"] {
             box-sizing: border-box !important; max-width: none !important; padding-top: 0 !important;
             width: var(--ig-width) !important; margin: 0 0 0 var(--ig-left) !important;
