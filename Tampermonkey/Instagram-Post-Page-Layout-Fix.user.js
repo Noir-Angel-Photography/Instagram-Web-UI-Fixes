@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.3
+// @version      1.6.4
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -483,7 +483,9 @@ function main() {
         const media = document.querySelector('[role="dialog"] [style*="--x-aspectRatio"]');
         const sidebar = media && Array.from(media.parentElement.children).find(el => el !== media && el.querySelector('section'));
         if (!sidebar) return null;
-        const [x, y = 1] = media.style.getPropertyValue('--x-aspectRatio').split('/').map(Number);
+        const shape = media.style.getPropertyValue('--x-aspectRatio');
+        setVar(media, '--ig-popup-shape', shape); // Instagram's own isn't passed on to the elements inside
+        const [x, y = 1] = shape.split('/').map(Number);
         const space = x / y;
         const own = getShape(media.firstElementChild); // For carousels, as tall as the tallest slide
         const ratio = Math.abs(own / space - 1) > 0.02 && own > 0.5 && own < 2 ? own : space;
@@ -613,6 +615,14 @@ function main() {
         [${SETTINGS}~="profile"] [${PROFILE}] {
             box-sizing: border-box !important; max-width: none !important;
             width: calc(100% - var(--ig-profile-left)) !important; margin: 0 0 0 var(--ig-profile-left) !important;
+        }
+        /* Popups opened from the feed. Instagram keeps the photo at the size it has in the feed, however large the popup is,
+           and keeps tall videos in the shorter space they have there. */
+        [role="dialog"] [style*="--x-aspectRatio"] [style*="min(470px"], [role="dialog"] [style*="--x-aspectRatio"] :has([style*="min(470px"]) {
+            width: 100% !important; max-width: none !important;
+        }
+        [role="dialog"] [style*="--ig-popup-shape"][style*=" / "]:not(:has(li)):has([style*="min(470px"]) [style*="padding-bottom"]:has(video) {
+            height: auto !important; padding-bottom: 0 !important; aspect-ratio: var(--ig-popup-shape) !important;
         }
         /* Popups */
         [${POPUP}="frame"] { width: fit-content !important; max-width: none !important; margin-left: auto !important; margin-right: auto !important; }
