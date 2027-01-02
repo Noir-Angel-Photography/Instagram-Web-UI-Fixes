@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.4
+// @version      1.6.5
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -464,6 +464,7 @@ function main() {
     // ---------------------------------------------------------------------
     // Popups
     //   With comments:     dialog > ... > frame > ... > row > (media + sidebar)
+    //                      (in an older version, from the Following and Favorites feeds, the row is inside of an article)
     //   Without comments:  dialog > ... > frame > ... > box > article > (header + photo + buttons and caption)
     //                      (on narrow windows, if Instagram changes how it picks between them)
     // ---------------------------------------------------------------------
@@ -479,11 +480,14 @@ function main() {
     // displays. It also uses a square space for landscape photos, which leaves empty bars however wide the window is,
     // and for carousels with slides of different shapes, which cuts off the top and bottom of the portrait ones.
     const findWidePopup = (width, height) => {
-        // Instagram sets the shape of that space on the element around the photo or video
-        const media = document.querySelector('[role="dialog"] [style*="--x-aspectRatio"]');
-        const sidebar = media && Array.from(media.parentElement.children).find(el => el !== media && el.querySelector('section'));
+        // Instagram sets the shape of that space on the element around the photo or video. The Following and Favorites
+        // feeds use an older version of the popup, which sets it in a different way.
+        const getSidebar = (el) => Array.from(el.parentElement.children).find(other => other !== el && other.querySelector('section'));
+        const media = document.querySelector('[role="dialog"] [style*="--x-aspectRatio"]')
+            || Array.from(document.querySelectorAll('[role="dialog"] article [style*="aspect-ratio"][style*="flex-basis"]')).find(getSidebar);
+        const sidebar = media && getSidebar(media);
         if (!sidebar) return null;
-        const shape = media.style.getPropertyValue('--x-aspectRatio');
+        const shape = media.style.getPropertyValue('--x-aspectRatio') || media.style.aspectRatio;
         setVar(media, '--ig-popup-shape', shape); // Instagram's own isn't passed on to the elements inside
         const [x, y = 1] = shape.split('/').map(Number);
         const space = x / y;
@@ -501,6 +505,7 @@ function main() {
     const findNarrowPopup = (height) => {
         const article = document.querySelector('[role="dialog"] article');
         if (!article || !article.querySelector('section')) return null;
+        if (article.querySelector('[style*="aspect-ratio"][style*="flex-basis"]')) return null; // Has its comments beside the photo
         let media = Array.from(article.querySelectorAll('img, video')).find(el => el.offsetWidth >= 150);
         while (media && media !== article && !media.parentElement.querySelector('section')) media = media.parentElement;
         const ratio = media && media !== article ? getShape(media) : 0;
@@ -545,7 +550,7 @@ function main() {
         updateProfile();
         updatePopup();
         // With a profile or the feed still on the page, this is a popup and not a standalone post page
-        const isPopup = !!document.querySelector(`[${PROFILE}], [${POPUP}], main article[${FEED}="post"]`);
+        const isPopup = !!document.querySelector(`[${PROFILE}], [${POPUP}], main article[${FEED}="post"], [role="dialog"] article, [role="dialog"] [style*="--x-aspectRatio"]`);
         if (skipped !== location.pathname) skipped = null;
         const parts = !isPopup && !skipped && POST_PATH.test(location.pathname) ? findParts() : null;
         const ratio = parts ? getRatio(parts.media) : 0;
