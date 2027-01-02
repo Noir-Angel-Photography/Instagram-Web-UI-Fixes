@@ -90,7 +90,7 @@ Everything below this point is still under construction.
 
 ## Tested browsers
 
-These scripts have been tested with TamperMonkey in Microsoft Edge and Safari 27 on a Mac. The Ghost Click Fix is for touch screens, and was tested on an Android phone. The Gallery View is new, and has only been tested in Edge so far.
+These scripts have been tested with TamperMonkey in Microsoft Edge and Safari 27 on a Mac, and with AdGuard on an Android phone, which can also run userscripts. The Ghost Click Fix is for touch screens, and was tested on the phone. The Gallery View is new, and hasn't been tested in Safari yet.
 
 Chrome and other browsers based on Chromium should work the same way as Edge. Other browsers, including Safari on iPhone and iPad, haven't been tested.
 

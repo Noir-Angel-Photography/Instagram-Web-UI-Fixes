@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.12
+// @version      1.6.13
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -637,6 +637,42 @@ function main() {
         if (changed) window.dispatchEvent(new Event('resize')); // Lets carousels measure themselves again
     };
 
+    // ---------------------------------------------------------------------
+    // Popup for creating a post
+    //   popup > (header + row > (photo + panel with filters, or the caption))
+    //   Instagram gives the photo its size when each step opens, and doesn't change it when the window changes size. It also
+    //   always makes room for a square. This scales the photo instead, by its own shape.
+    // ---------------------------------------------------------------------
+    const CREATE = '[role="dialog"] [style*="min-width"][style*="min-height"][style*="max-height"]';
+    // Instagram leaves an empty one behind after going back to the step without settings
+    const CREATE_PANEL = 'div:nth-child(2) :is(button, input, label, [contenteditable], [role="button"])';
+    const CREATE_SETTINGS = `div:nth-child(2) > ${CREATE_PANEL}`;
+    const CREATE_ROW = `${CREATE} > div > div:nth-child(2)`;
+    const CREATE_PHOTO = 'data-ig-create-photo';
+
+    const updateCreate = () => {
+        const popup = getWidth() < 768 ? document.querySelector(CREATE) : null;
+        const row = popup && document.querySelector(CREATE_ROW);
+        const space = row && row.firstElementChild;
+        const isSize = (value) => /^[\d.]+px$/.test(value) && parseFloat(value) > 50;
+        const photo = space && Array.from(space.querySelectorAll('div')).find(el => isSize(el.style.width) && isSize(el.style.height));
+        document.querySelectorAll(`[${CREATE_PHOTO}]`).forEach(el => { if (el !== photo) el.removeAttribute(CREATE_PHOTO); });
+        if (!photo) return;
+        const width = parseFloat(photo.style.width);
+        const height = parseFloat(photo.style.height);
+        let scale;
+        if (row.matches(`:has(> ${CREATE_PANEL})`)) {
+            scale = Math.min(row.clientWidth / width, parseFloat(getComputedStyle(space).maxHeight) / height);
+            if (!(scale > 0)) return;
+            setVar(popup, '--ig-photo', `${Math.round(height * scale)}px`);
+        } else {
+            scale = Math.min(row.clientWidth, row.clientHeight) / Math.max(width, height);
+            if (!(scale > 0) || Math.abs(scale - 1) < 0.005) { photo.removeAttribute(CREATE_PHOTO); return; } // Still the right size
+        }
+        setVar(photo, '--ig-scale', scale.toFixed(4));
+        if (!photo.hasAttribute(CREATE_PHOTO)) photo.setAttribute(CREATE_PHOTO, '');
+    };
+
     const update = () => {
         timer = null;
         updateWidth();
@@ -645,6 +681,7 @@ function main() {
         updateFeed();
         updateProfile();
         updatePopup();
+        updateCreate();
         // With a profile or the feed still on the page, this is a popup and not a standalone post page
         const isPopup = !!document.querySelector(`[${PROFILE}], [${POPUP}], main article[${FEED}="post"], [role="dialog"] article, [role="dialog"] [style*="--x-aspectRatio"]`);
         if (skipped !== location.pathname) skipped = null;
@@ -671,11 +708,6 @@ function main() {
 
     let timer = null;
     const schedule = () => { if (!timer) timer = setTimeout(update, 50); };
-
-    const CREATE = '[role="dialog"] [style*="min-width"][style*="min-height"][style*="max-height"]';
-    // Instagram leaves an empty one behind after going back to the step without settings
-    const CREATE_PANEL = 'div:nth-child(2) :is(button, input, label, [contenteditable], [role="button"])';
-    const CREATE_SETTINGS = `div:nth-child(2) > ${CREATE_PANEL}`;
 
     const style = document.createElement('style');
     style.textContent = `
@@ -792,24 +824,56 @@ function main() {
         [${SETTINGS}~="sidebar-hidden"] [${FEED}="sidebar"] { display: none !important; }
         /* The popup for creating a post. Instagram never makes it narrower than 348px, plus 340px for the settings beside the photo,
            so on narrow windows, it's small at first, and then too wide to reach the Next button. This fits it to the window instead,
-           with the settings below the photo. The photo measures its space when each step opens, so this can't change later on. */
+           with the settings below the photo. The photo measures its space when each step opens, so that has to be right from the start. */
         @media (max-width: 767.98px) {
             ${CREATE} {
                 --ig-w: calc(100vw - 40px); --ig-h: calc(100vh - 83px); --ig-h: calc(100dvh - 83px); --ig-size: min(var(--ig-w), var(--ig-h));
                 width: var(--ig-size) !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
             }
-            ${CREATE}:has(> div > ${CREATE_SETTINGS}) { --ig-size: min(var(--ig-w), var(--ig-h) * 0.45); width: var(--ig-w) !important; }
-            ${CREATE} > div > div:nth-child(2) {
+            ${CREATE} > div > div:first-child > div > div > div > div:nth-child(3) { translate: -28px 0; } /* Keeps Next away from the close button */
+            ${CREATE_ROW} {
                 width: 100% !important; height: var(--ig-size) !important;
                 min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
             }
-            ${CREATE} > div > div:nth-child(2):not(:has(> ${CREATE_PANEL})) > div:nth-child(2) { flex: none !important; width: 0 !important; overflow: hidden !important; }
-            ${CREATE} > div > div:nth-child(2):has(> ${CREATE_PANEL}) { flex-direction: column !important; height: var(--ig-h) !important; }
-            ${CREATE} > div > div:nth-child(2):has(> ${CREATE_PANEL}) > div:first-child {
-                flex: none !important; align-self: center !important; width: var(--ig-size) !important; height: var(--ig-size) !important;
+            ${CREATE_ROW}:not(:has(> ${CREATE_PANEL})) > div:first-child { position: relative !important; }
+            ${CREATE_ROW}:not(:has(> ${CREATE_PANEL})) > div:nth-child(2) { flex: none !important; width: 0 !important; overflow: hidden !important; }
+
+            /* With settings. The photo gets what's left after a good part of those, and at least half. */
+            ${CREATE}:has(> div > ${CREATE_SETTINGS}) {
+                --ig-filters: 390px; --ig-settings: var(--ig-filters);
+                --ig-photo-max: max(var(--ig-h) * 0.5, var(--ig-h) - var(--ig-filters)); --ig-size: max(var(--ig-w), var(--ig-photo-max));
+                width: var(--ig-w) !important;
             }
-            ${CREATE} > div > div:nth-child(2):has(> ${CREATE_PANEL}) > div:nth-child(2) { flex: 1 1 0 !important; width: 100% !important; min-height: 0 !important; }
+            ${CREATE}:has(> div > div:nth-child(2) > div:nth-child(2) :is([contenteditable], textarea)) { --ig-settings: 600px; }
+            ${CREATE_ROW}:has(> ${CREATE_PANEL}) {
+                flex-direction: column !important; overflow: hidden !important;
+                height: min(var(--ig-h), var(--ig-photo, var(--ig-photo-max)) + var(--ig-settings)) !important;
+            }
+            ${CREATE_ROW}:has(> ${CREATE_PANEL}) > div:first-child {
+                flex: none !important; align-self: center !important; position: relative !important; overflow: hidden !important;
+                width: var(--ig-size) !important; height: var(--ig-photo, var(--ig-photo-max)) !important; max-height: var(--ig-photo-max) !important;
+            }
+            ${CREATE_ROW}:has(> ${CREATE_PANEL}) > div:nth-child(2) { flex: 1 1 0 !important; width: 100% !important; min-height: 0 !important; }
+
+            /* The photo, scaled by updateCreate(). The space around it only has to be larger than the popup while it's being measured. */
+            ${CREATE_ROW}:has(> ${CREATE_PANEL}) > div:first-child:has([${CREATE_PHOTO}]) { width: 100% !important; }
+            ${CREATE_ROW} > div:first-child div:has([${CREATE_PHOTO}]) { position: static !important; }
+            [${CREATE_PHOTO}] { position: absolute !important; left: 50% !important; top: 50% !important; margin: 0 !important; translate: -50% -50%; scale: var(--ig-scale); }
+
+            /* Filters. Instagram makes three columns for a narrow panel, with the pictures at the left of each. */
+            ${CREATE_ROW} > div:nth-child(2) div:has(> div > button > div > img) {
+                display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 4px;
+            }
+            ${CREATE_ROW} > div:nth-child(2) div:has(> button > div > img) { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+            ${CREATE_ROW} > div:nth-child(2) button > div:has(> img) { width: fit-content !important; max-width: 100% !important; margin-left: auto !important; margin-right: auto !important; }
+            ${CREATE_ROW} > div:nth-child(2) button > div > img { width: 100% !important; max-width: 88px !important; height: auto !important; }
         }
+        @media (min-width: 520px) and (max-width: 767.98px) {
+            ${CREATE}:has(> div > ${CREATE_SETTINGS}) { --ig-filters: 296px; }
+            ${CREATE_ROW} > div:nth-child(2) div:has(> div > button > div > img) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        }
+        /* Instagram shows the arrows and dots twice, on the space around the photo and on the photo itself. Keep the first ones, which don't get scaled. */
+        ${CREATE_ROW}:has(> ${CREATE_PANEL}) > div:first-child span:has(button) + div span:has(button) { display: none !important; }
         /* Feed menu, made to look like Instagram's */
         #${FEEDS_MENU} {
             position: fixed; z-index: 100; min-width: 142px; overflow: hidden; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -865,6 +929,7 @@ function main() {
         }
         updateWidth();
         if (POST_PATH.test(location.pathname)) updatePopup(); // Right away, so popups don't change size after opening
+        updateCreate();
         schedule();
     };
 
