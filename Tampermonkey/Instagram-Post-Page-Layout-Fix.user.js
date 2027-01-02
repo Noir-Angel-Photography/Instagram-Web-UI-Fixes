@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.5
+// @version      1.6.7
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -126,6 +126,7 @@ function main() {
     // it, so use the narrowest width seen since the window was last resized.
     let menuWidth = null;
     const getMenuWidth = () => {
+        if (getWidth() < 768) return 0; // It's along the bottom instead
         // Links can have settings from the address of the page added to them, like /?hl=en for the language
         let el = document.querySelector('a[href="/"]') || document.querySelector('a[href^="/?"]');
         while (el && el !== document.body) {
@@ -206,6 +207,15 @@ function main() {
         });
     };
 
+    // How wide a post in the feed is, by the same rules as in the styles
+    const getPostWidth = (space, { ratio, extra }) => {
+        if (!settings.feed || getWidth() <= FEED_MIN) return Math.min(470, getWidth());
+        const narrow = getWidth() < 768;
+        const gap = parseInt(GAP);
+        const fits = (window.innerHeight - extra - gap - (narrow ? BARS : 0)) * ratio;
+        return Math.min(space - (narrow ? 0 : 2 * gap), Math.max(narrow ? 470 : 320, fits));
+    };
+
     const updateHeights = ({ el, heights, start, count }) => {
         const items = Array.from(el.children);
         const known = shapes.get(heights);
@@ -216,10 +226,7 @@ function main() {
             if (item) {
                 heights.setSize(i, getHeight(item));
             } else if (shape && heights.getSize(i) > 0) {
-                const width = settings.feed
-                    ? Math.min(el.clientWidth - 2 * parseInt(GAP), Math.max(320, (window.innerHeight - shape.extra - parseInt(GAP)) * shape.ratio))
-                    : Math.min(470, getWidth());
-                heights.setSize(i, width / shape.ratio + shape.rest);
+                heights.setSize(i, getPostWidth(el.clientWidth, shape) / shape.ratio + shape.rest);
             } else if (rowHeight) {
                 heights.setSize(i, rowHeight);
             }
@@ -333,11 +340,12 @@ function main() {
         menu = create('div', { id: MENU }, button, create('div', {}, create('div', {},
             create('b', {}, 'Scale to window'),
             createOption('checkbox', 'Feed posts', () => settings.feed, feed => ({ feed })),
-            createOption('checkbox', 'Profile grid', () => settings.profile, profile => ({ profile })),
-            create('b', {}, 'Suggestions beside the feed'),
-            sidebarOption('Stay on screen', 'sticky'),
-            sidebarOption('Scroll away', 'normal'),
-            sidebarOption('Hidden', 'hidden'))));
+            create('div', { className: 'wide-only' }, // These do nothing on narrow windows
+                createOption('checkbox', 'Profile grid', () => settings.profile, profile => ({ profile })),
+                create('b', {}, 'Suggestions beside the feed'),
+                sidebarOption('Stay on screen', 'sticky'),
+                sidebarOption('Scroll away', 'normal'),
+                sidebarOption('Hidden', 'hidden')))));
         // For touch screens, which can't hover
         button.addEventListener('click', () => menu.classList.toggle('open'));
         document.addEventListener('pointerdown', (event) => { if (!menu.contains(event.target)) menu.classList.remove('open'); });
@@ -347,7 +355,8 @@ function main() {
     const updateMenu = () => {
         showSettings();
         // Not shown behind popups, which have their close button in the same corner
-        const show = getWidth() >= 768 && (location.pathname === '/' || PROFILE_PATH.test(location.pathname))
+        const width = getWidth();
+        const show = ((width > FEED_MIN && location.pathname === '/') || (width >= 768 && PROFILE_PATH.test(location.pathname)))
             && !document.querySelector('[role="dialog"]'); // Some don't change the address, such as when creating a post
         if (show && !menu) createMenu();
         if (show && !menu.isConnected && document.body) document.body.appendChild(menu);
@@ -367,6 +376,8 @@ function main() {
     //   article > ... > (header + media + buttons and caption)
     // ---------------------------------------------------------------------
     const FEED = 'data-ig-feed';
+    const FEED_MIN = 470; // Posts already fill windows up to this width
+    const BARS = 110;     // Height of the bars at the top and bottom on windows less than 768px wide
     const measured = new WeakMap(); // article -> its media box and sizes, measured before scaling
 
     const setAttr = (el, name) => { if (el.getAttribute(FEED) !== name) el.setAttribute(FEED, name); };
@@ -406,7 +417,7 @@ function main() {
     };
 
     const updateFeed = () => {
-        const main = isFeed() && getWidth() >= 768 ? document.querySelector('main') : null;
+        const main = isFeed() && getWidth() > FEED_MIN ? document.querySelector('main') : null;
         const articles = main ? Array.from(main.querySelectorAll('article')) : [];
         if (!articles.length) { clearFeed(); return; }
 
@@ -671,10 +682,17 @@ function main() {
                 width: max(320px, (100vh - var(--ig-extra) - ${GAP}) * var(--ig-ratio)) !important;
                 margin-left: auto !important; margin-right: auto !important;
             }
+            /* No space at the sides on narrow windows, and never smaller than Instagram's own size */
+            @media (max-width: 767.98px) {
+                [${FEED}="post"] {
+                    max-width: 100% !important;
+                    width: max(470px, (100vh - var(--ig-extra) - ${GAP} - ${BARS}px) * var(--ig-ratio)) !important;
+                }
+            }
             [${FEED}="measure"] { width: 470px !important; margin-left: auto !important; margin-right: auto !important; }
             /* Instagram sets the width with min(470px, 100vw), on an element inside of the media box */
             [${FEED}="media"], [${FEED}="media"] [style*="min(470px"], [${FEED}="media"] :has([style*="min(470px"]) {
-                width: 100% !important; max-width: none !important;
+                box-sizing: border-box !important; width: 100% !important; max-width: none !important;
             }
         }
         [${SETTINGS}~="sidebar-sticky"] [${FEED}="sidebar"] {
@@ -695,6 +713,10 @@ function main() {
         #${MENU} > div > div {
             padding: 8px 16px 12px; border-radius: 12px; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
             background: rgb(var(--ig-elevated-background, 255, 255, 255)); border: 1px solid rgb(var(--ig-elevated-separator, 128, 128, 128));
+        }
+        @media (max-width: 767.98px) {
+            #${MENU} { top: 14px; right: 52px; } /* In the bar at the top, beside the notifications button */
+            #${MENU} .wide-only { display: none; }
         }
         #${MENU} b { display: block; margin: 8px 0 4px; font-size: 12px; font-weight: 600; opacity: 0.65; }
         #${MENU} label { display: flex; align-items: center; gap: 10px; padding: 6px 0; cursor: pointer; }

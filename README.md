@@ -55,7 +55,7 @@ On profiles, the grid is widened to fill the window. Instagram still decides how
 
 Everything adjusts as you resize the window.
 
-To change any of this, hover over the small gear at the top right of the feed or a profile (or tap it on a touch screen). You can turn scaling off for the feed or for profiles, and choose whether the column beside the feed stays on screen, scrolls away, or is hidden, which leaves more room for wide photos. Your choices are saved in your browser, so they survive updates to the script, but clearing Instagram's site data resets them.
+To change any of this, hover over the small gear at the top right of the feed or a profile (or tap it on a touch screen). On narrow windows, it's in the bar above the feed, beside the notifications button, and only has the setting for the feed. You can turn scaling off for the feed or for profiles, and choose whether the column beside the feed stays on screen, scrolls away, or is hidden, which leaves more room for wide photos. Your choices are saved in your browser, so they survive updates to the script, but clearing Instagram's site data resets them.
 
 It also resizes the popup you get when clicking a photo in a profile grid. Instagram puts landscape photos in a square space there, however wide your window is, cuts off the top and bottom of portrait photos in carousels that mix different shapes, and makes popups tiny on portrait screens and phones. This script works out how large the photo would be with the comments beside it and below it, based on both the shape of your window and the shape of the photo. The comments stay beside the photo, unless moving them below it makes the photo at least 20% wider. Either way, there is always room left to read them.
 
