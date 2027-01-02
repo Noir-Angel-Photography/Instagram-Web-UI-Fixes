@@ -63,12 +63,32 @@ It also resizes the popup you get when clicking a photo in a profile grid. Insta
 
 On phones and other narrow windows, Instagram also leaves the comments out of posts entirely, and "View all comments" only leads back to the same post, so there is no way to read them. This script brings them back, below the photo, both in popups and when a post is opened in its own page.
 
+### Instagram Gallery View
+
+This script replaces the grid on profiles, and the Home, Following and Favorites feeds, with a staggered grid that shows every photo in its own shape, without cropping it. Only the photos are shown. Clicking one opens Instagram's usual popup, with the likes, comments and everything else.
+
+- **Captions:** hover over a photo to see its caption. In the feeds, this also shows who posted it.
+- **Carousels:** swipe sideways to go through the photos without opening the post, with two fingers on a trackpad or one on a touch screen. With a mouse, use the arrows that show up when you hover. Clicking opens the popup on the photo you were looking at.
+- **Videos** show as a still image with a play symbol, and play in the popup.
+
+The small button at the top right switches between the gallery and Instagram's own view, and keeps you at the same post. Hover over it for a slider that changes how large the photos are (on a touch screen, tap and hold it). Profiles and feeds each remember which view you chose.
+
+A few things to know:
+
+- Ads aren't shown in the gallery, but suggested posts are.
+- Each photo uses the smallest copy that is still sharp at the size it's shown, so that long grids stay quick. The popup isn't affected.
+- Instagram might not count posts you've only seen in the gallery as seen, so some could come up again.
+- In the feeds, opening the popup relies on Instagram's button labels. If Instagram isn't set to English, clicking a photo opens the post in its own page instead.
+- It doesn't need any of the other scripts, but it works well with them. If you also use the Post Page Layout Fix, you need version 1.6.11 or newer. On touch screens, the Ghost Click Fix lets you tap and hold a photo to see its caption.
+
+This one relies on how Instagram works behind the scenes more than the others do, so it's the most likely to break when Instagram changes something.
+
 ---
 Everything below this point is still under construction.
 
 ## Tested browsers
 
-These scripts have been tested with TamperMonkey in Microsoft Edge and Safari 27 on a Mac. The Ghost Click Fix is for touch screens, and was tested on an Android phone.
+These scripts have been tested with TamperMonkey in Microsoft Edge and Safari 27 on a Mac. The Ghost Click Fix is for touch screens, and was tested on an Android phone. The Gallery View is new, and has only been tested in Edge so far.
 
 Chrome and other browsers based on Chromium should work the same way as Edge. Other browsers, including Safari on iPhone and iPad, haven't been tested.
 

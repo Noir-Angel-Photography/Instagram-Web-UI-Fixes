@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.10
+// @version      1.6.11
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -243,6 +243,7 @@ function main() {
         if (window.scrollY <= 0) return;
         const center = window.innerHeight / 2;
         document.querySelectorAll(`main article[${FEED}="post"], [${PROFILE}] a`).forEach(el => {
+            if (el.closest('[data-ig-gallery]')) return; // The Gallery View script does this by itself
             const { top, bottom, height } = el.getBoundingClientRect();
             if (height < 100) return;
             const distance = Math.max(0, top - center, center - bottom);
@@ -259,7 +260,7 @@ function main() {
     // When Instagram loads or unloads posts above, their real heights can differ a little from the ones it
     // remembered. Move the page by the same amount, so what you're looking at doesn't shift.
     const holdView = () => {
-        if (!settings.feed || !view || !view.el.isConnected || window.scrollY <= 0) return;
+        if (!settings.feed || !view || !view.el.isConnected || window.scrollY <= 0 || isGallery()) return;
         const shift = view.el.getBoundingClientRect().top + window.scrollY - view.position;
         if (Math.abs(shift) < 1) return;
         view.position += shift;
@@ -468,7 +469,10 @@ function main() {
     };
 
     // Opening a post's comments changes the address, but the feed is still there behind the popup
-    const isFeed = () => location.pathname === '/' || !!document.querySelector(`main article[${FEED}="post"]`);
+    const isFeed = () => location.pathname === '/' || !!document.querySelector(`main article[${FEED}="post"]`) || isGallery();
+
+    // The Gallery View script hides the posts and shows its own grid instead, which doesn't need any of the scaling
+    const isGallery = () => !!document.querySelector('main [data-ig-gallery="list"] article');
 
     const measureArticle = (article) => {
         const known = measured.get(article);
@@ -510,6 +514,12 @@ function main() {
         setAttr(column, 'column');
         setAttr(column.parentElement, 'row');
         Array.from(column.parentElement.children).forEach(el => { if (el !== column) setAttr(el, 'sidebar'); });
+
+        if (isGallery()) {
+            articles.forEach(article => article.removeAttribute(FEED));
+            setVar(root, '--ig-menu', `${Math.round(getMenuWidth())}px`);
+            return;
+        }
 
         let changed = false;
         articles.forEach(article => {
