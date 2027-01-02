@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Image Quality Fix + Extras
 // @namespace    https://www.noirangel.photo
-// @version      2.1.1
+// @version      2.2
 // @description  Prevents Instagram from using srcset attributes anywhere on the site to load downscaled, lower-quality images. Also adds an status icon, an informational overlay, and a lightbox view for viewing photos in a larger view.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -13,7 +13,7 @@
 // @supportURL   https://github.com/Noir-Angel-Photography/Instagram-Web-UI-Fixes/issues
 // ==/UserScript==
 
-(function() {
+function main() {
     'use strict';
 
     // ---------------------------------------------------------------------
@@ -477,4 +477,26 @@
         .ig-hd-lb-btn.ig-hd-lb-close { background: #cc3333; }
     `;
     scheduleScan();
+}
+
+// TamperMonkey can't run scripts inside of the page in Safari, because of Instagram's security policy. It runs them
+// beside it instead, where they can't change how Instagram works. Loading the script from a blob is allowed.
+(function() {
+    const besidePage = (typeof GM_info === 'object' && GM_info && GM_info.sandboxMode && GM_info.sandboxMode !== 'raw')
+        || /^Apple/.test(navigator.vendor);
+    if (!besidePage) { main(); return; }
+    const url = URL.createObjectURL(new Blob([`(${main})();`], { type: 'text/javascript' }));
+    const script = document.createElement('script');
+    const clean = () => { script.remove(); URL.revokeObjectURL(url); };
+    script.onload = clean;
+    script.onerror = () => { clean(); main(); }; // Better than nothing
+    script.async = false;
+    script.src = url;
+    const add = () => {
+        const parent = document.head || document.documentElement;
+        if (parent) parent.appendChild(script);
+        return !!parent;
+    };
+    // Safari can start scripts before there is anything on the page to add to
+    if (!add()) new MutationObserver((_, observer) => { if (add()) observer.disconnect(); }).observe(document, { childList: true });
 })();

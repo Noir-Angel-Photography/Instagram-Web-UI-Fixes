@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.1
+// @version      1.6.3
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -13,7 +13,7 @@
 // @supportURL   https://github.com/Noir-Angel-Photography/Instagram-Web-UI-Fixes/issues
 // ==/UserScript==
 
-(function() {
+function main() {
     'use strict';
 
     // ---------------------------------------------------------------------
@@ -70,10 +70,19 @@
 
     // Instagram only looks at the width again when the window is resized
     let widened = false;
+    let widenedPath = null;
     const updateWidth = () => {
-        if (widened === isWidened()) return;
-        widened = !widened;
-        window.dispatchEvent(new Event('resize'));
+        const changed = widened !== isWidened();
+        if (changed) widened = !widened;
+        if (!widened) widenedPath = null;
+        if (widened && widenedPath !== location.pathname) {
+            widenedPath = location.pathname;
+            // Posts can miss it while they are still loading, and would stay without comments. Tell those again.
+            [300, 1000, 2500].forEach(time => setTimeout(() => {
+                if (isWidened() && !document.querySelector(`[${POPUP}="sidebar"], [${PART}="sidebar"]`)) window.dispatchEvent(new Event('resize'));
+            }, time));
+        }
+        if (changed) window.dispatchEvent(new Event('resize'));
     };
 
     // Instagram's generated class names change often, so the parts of the page are found
@@ -191,6 +200,8 @@
             const info = measured.get(el);
             if (info && info.box.isConnected && getHeight(info.box) > 100) {
                 shapes.get(found.heights).set(found.start + i, { ...info, rest: getHeight(el) - getHeight(info.box) });
+            } else if (getHeight(el) < 1) {
+                shapes.get(found.heights).delete(found.start + i); // Instagram leaves some empty, even after they had something in them
             }
         });
     };
@@ -204,7 +215,7 @@
             const shape = known && known.get(i);
             if (item) {
                 heights.setSize(i, getHeight(item));
-            } else if (shape) {
+            } else if (shape && heights.getSize(i) > 0) {
                 const width = settings.feed
                     ? Math.min(el.clientWidth - 2 * parseInt(GAP), Math.max(320, (window.innerHeight - shape.extra - parseInt(GAP)) * shape.ratio))
                     : Math.min(470, getWidth());
@@ -701,8 +712,30 @@
         clearTimeout(settled);
         settled = setTimeout(() => { menuWidth = null; update(); restoreView(); }, 500); // The menu can change size too
     });
-    window.addEventListener('scroll', saveView, { passive: true });
+    window.addEventListener('scroll', saveView, { passive: true, capture: true }); // Before Instagram loads or unloads posts
     document.addEventListener('loadedmetadata', schedule, true);
     window.addEventListener('load', schedule); // The menu can get its size after everything is on the page
     schedule();
+}
+
+// TamperMonkey can't run scripts inside of the page in Safari, because of Instagram's security policy. It runs them
+// beside it instead, where they can't change how Instagram works. Loading the script from a blob is allowed.
+(function() {
+    const besidePage = (typeof GM_info === 'object' && GM_info && GM_info.sandboxMode && GM_info.sandboxMode !== 'raw')
+        || /^Apple/.test(navigator.vendor);
+    if (!besidePage) { main(); return; }
+    const url = URL.createObjectURL(new Blob([`(${main})();`], { type: 'text/javascript' }));
+    const script = document.createElement('script');
+    const clean = () => { script.remove(); URL.revokeObjectURL(url); };
+    script.onload = clean;
+    script.onerror = () => { clean(); main(); }; // Better than nothing
+    script.async = false;
+    script.src = url;
+    const add = () => {
+        const parent = document.head || document.documentElement;
+        if (parent) parent.appendChild(script);
+        return !!parent;
+    };
+    // Safari can start scripts before there is anything on the page to add to
+    if (!add()) new MutationObserver((_, observer) => { if (add()) observer.disconnect(); }).observe(document, { childList: true });
 })();
