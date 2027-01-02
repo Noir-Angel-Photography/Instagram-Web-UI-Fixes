@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.7
+// @version      1.6.8
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -371,6 +371,80 @@ function main() {
     });
 
     // ---------------------------------------------------------------------
+    // Feed menu
+    //   On windows less than 768px wide, clicking Instagram's logo opens a menu with the Following and Favorites
+    //   feeds. On wider ones there is no way to get to them, and the logo does the same as the Home button below it.
+    // ---------------------------------------------------------------------
+    const FEEDS_MENU = 'ig-feeds-menu';
+    const FEEDS = [
+        ['Following', '/?variant=following', 'M9 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 20.5c0-3.3 3-5.5 7-5.5s7 2.2 7 5.5M15.5 4a4 4 0 0 1 0 7M18 15.3c2.4.8 4 2.7 4 5.2'],
+        ['Favorites', '/?variant=favorites', 'm12 3 2.7 5.9 6.3.8-4.6 4.4 1.2 6.4-5.6-3.1-5.6 3.1 1.2-6.4L3 9.7l6.3-.8Z']
+    ];
+
+    // Instagram's own way of changing pages, which doesn't reload everything. Returns null if that changes.
+    const findRouter = (el) => {
+        const key = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+        for (let fiber = key ? el[key] : null; fiber; fiber = fiber.return) {
+            const value = fiber.memoizedProps && fiber.memoizedProps.value;
+            if (value && typeof value === 'object' && typeof value.getCometRouterDispatcher === 'function') return value.getCometRouterDispatcher();
+        }
+        return null;
+    };
+
+    let feedsMenu = null;
+    const closeFeeds = () => { if (feedsMenu) feedsMenu.remove(); feedsMenu = null; };
+
+    const openFeeds = (logo) => {
+        const icon = (d) => {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            path.setAttribute('d', d);
+            svg.append(path);
+            return svg;
+        };
+        feedsMenu = create('div', { id: FEEDS_MENU }, ...FEEDS.map(([name, href, d]) => {
+            const link = create('a', { href }, name, icon(d));
+            link.setAttribute('role', 'menuitem');
+            if (location.pathname + location.search === href) link.setAttribute('aria-current', 'page');
+            link.addEventListener('click', (event) => {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; // Opens in a new tab or window
+                closeFeeds();
+                try {
+                    const router = findRouter(logo);
+                    if (!router) return; // The link still works, but reloads the page
+                    router.go(href, {});
+                    event.preventDefault();
+                } catch (e) { /* The same */ }
+            });
+            return link;
+        }));
+        feedsMenu.setAttribute('role', 'menu');
+        const { left, bottom } = logo.getBoundingClientRect();
+        feedsMenu.style.left = `${Math.round(left + 4)}px`;
+        feedsMenu.style.top = `${Math.round(bottom + 4)}px`;
+        document.body.appendChild(feedsMenu);
+    };
+
+    const findLogo = (el) => {
+        const link = el instanceof Element && getWidth() >= 768 ? el.closest('a[href="/"], a[href^="/?"]') : null;
+        return link && link.querySelector('svg[aria-label="Instagram"]') ? link : null;
+    };
+
+    document.addEventListener('click', (event) => {
+        const logo = findLogo(event.target);
+        if (!logo || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (feedsMenu) closeFeeds(); else openFeeds(logo);
+    }, true);
+    document.addEventListener('pointerdown', (event) => {
+        if (feedsMenu && !feedsMenu.contains(event.target) && !findLogo(event.target)) closeFeeds();
+    }, true);
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeFeeds(); }, true);
+    window.addEventListener('resize', (event) => { if (event.isTrusted) closeFeeds(); });
+
+    // ---------------------------------------------------------------------
     // Main feed
     //   main > row > (feed column > ... > list > articles) + suggestions
     //   article > ... > (header + media + buttons and caption)
@@ -700,6 +774,15 @@ function main() {
             max-height: 100vh !important; overflow-y: auto !important; scrollbar-width: none !important;
         }
         [${SETTINGS}~="sidebar-hidden"] [${FEED}="sidebar"] { display: none !important; }
+        /* Feed menu, made to look like Instagram's */
+        #${FEEDS_MENU} {
+            position: fixed; z-index: 100; min-width: 142px; overflow: hidden; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            background: rgb(var(--ig-elevated-background, 255, 255, 255)); color: rgb(var(--ig-primary-text, 128, 128, 128)); font-size: 14px; line-height: 18px;
+        }
+        #${FEEDS_MENU} a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 16px; color: inherit; text-decoration: none; }
+        #${FEEDS_MENU} a:hover, #${FEEDS_MENU} a:focus-visible { background: rgba(128, 128, 128, 0.2); }
+        #${FEEDS_MENU} a[aria-current] { font-weight: 700; }
+        #${FEEDS_MENU} svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
         /* Settings menu */
         #${MENU} { position: fixed; top: 8px; right: 8px; z-index: 50; font-size: 14px; line-height: 18px; color: rgb(var(--ig-primary-text, 128, 128, 128)); }
         #${MENU}[hidden] { display: none; }
