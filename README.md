@@ -64,4 +64,10 @@ On phones and other narrow windows, Instagram also leaves the comments out of po
 ---
 Everything below this point is still under construction.
 
+## Tested browsers
+
+These scripts have been tested with TamperMonkey in Microsoft Edge and Safari 27 on a Mac. The Ghost Click Fix is for touch screens, and was tested on an Android phone.
+
+Chrome and other browsers based on Chromium should work the same way as Edge. Other browsers, including Safari on iPhone and iPad, haven't been tested.
+
 ## Recommended usage
