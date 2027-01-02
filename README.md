@@ -3,9 +3,9 @@
 This is a small collection of various fixes and improvements to Instagram's web UI. Check out my [Definitive(ish) Guide to How Instagram Handles Images](https://www.reddit.com/user/NoirAngelPhotography/comments/1j4hugh/a_definitiveish_guide_to_how_instagram_handles/) for more information about how Instagram works behind the scenes.
 
 #### Disclaimer:
-Please note that while I am a technically literate person, I am not a coder or software developer. These tools were developed with the use of AI (originally Gemini, and more recently Claude), albeit with substantial direction and input from me.
+Please note that while I am a technically literate person, I am not a coder or software developer. I was only able to develop these tools with AI assistance (Gemini & Claude), albeit with substantial direction and input from me. If anyone with more programming knowledge than I would like to help out, I'd greatly welcome more human input.
 
-## Included tools (so far)
+## Included tools
 
 ### Instagram Image Quality Fix + Extras
 
