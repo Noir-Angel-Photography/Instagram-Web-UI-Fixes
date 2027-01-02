@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Image Quality Fix + Extras
 // @namespace    https://www.noirangel.photo
-// @version      2.2
+// @version      2.2.1
 // @description  Prevents Instagram from using srcset attributes anywhere on the site to load downscaled, lower-quality images. Also adds an status icon, an informational overlay, and a lightbox view for viewing photos in a larger view.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -467,7 +467,7 @@ function main() {
         }
         .ig-hd-lightbox.is-open { display: block; }
         .ig-hd-lightbox:active { cursor: grabbing; }
-        .ig-hd-lb-img { position: absolute; top: 0; left: 0; max-width: none; max-height: none; transform-origin: 0 0; will-change: transform; pointer-events: none; }
+        .ig-hd-lb-img { position: absolute; top: 0; left: 0; max-width: none; max-height: none; transform-origin: 0 0; pointer-events: none; }
         .ig-hd-lb-ui { position: absolute; top: 20px; right: 20px; display: flex; gap: 10px; z-index: 1; }
         .ig-hd-lb-btn {
             background: rgba(30, 30, 30, 0.95); color: #fff; border: 1px solid rgba(255, 255, 255, 0.2);
