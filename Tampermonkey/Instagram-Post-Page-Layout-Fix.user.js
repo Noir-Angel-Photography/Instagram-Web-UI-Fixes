@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.9
+// @version      1.6.10
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -420,9 +420,10 @@ function main() {
             return link;
         }));
         feedsMenu.setAttribute('role', 'menu');
-        const { left, bottom } = logo.getBoundingClientRect();
-        feedsMenu.style.left = `${Math.round(left + 4)}px`;
-        feedsMenu.style.top = `${Math.round(bottom + 4)}px`;
+        // Placed by the icon, since the link itself changes size when the menu on the left opens up
+        const { left, bottom } = logo.querySelector('svg[aria-label="Instagram"]').getBoundingClientRect();
+        feedsMenu.style.left = `${Math.round(left - 8)}px`;
+        feedsMenu.style.top = `${Math.round(bottom + 20)}px`;
         document.body.appendChild(feedsMenu);
     };
 
@@ -781,9 +782,10 @@ function main() {
         }
         /* A small arrow beside the logo, like the one Instagram has on narrow windows */
         @media (min-width: 768px) {
-            :is(a[href="/"], a[href^="/?"]):has(svg[aria-label="Instagram"]) { position: relative !important; }
-            :is(a[href="/"], a[href^="/?"]):has(svg[aria-label="Instagram"])::after {
-                content: ""; position: absolute; left: 40px; top: 50%; width: 5px; height: 5px; margin-top: -4px; box-sizing: border-box;
+            /* On the box around the icon, since the link itself changes size when the menu opens up */
+            :is(a[href="/"], a[href^="/?"]) :has(> svg[aria-label="Instagram"]) { position: relative !important; }
+            :is(a[href="/"], a[href^="/?"]) :has(> svg[aria-label="Instagram"])::after {
+                content: ""; position: absolute; left: calc(100% + 4px); top: 50%; width: 5px; height: 5px; margin-top: -4px; box-sizing: border-box;
                 border: solid rgb(var(--ig-primary-text, 128, 128, 128)); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none;
             }
         }
