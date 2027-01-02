@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.11
+// @version      1.6.12
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -672,6 +672,11 @@ function main() {
     let timer = null;
     const schedule = () => { if (!timer) timer = setTimeout(update, 50); };
 
+    const CREATE = '[role="dialog"] [style*="min-width"][style*="min-height"][style*="max-height"]';
+    // Instagram leaves an empty one behind after going back to the step without settings
+    const CREATE_PANEL = 'div:nth-child(2) :is(button, input, label, [contenteditable], [role="button"])';
+    const CREATE_SETTINGS = `div:nth-child(2) > ${CREATE_PANEL}`;
+
     const style = document.createElement('style');
     style.textContent = `
         [${PART}="page"] {
@@ -785,6 +790,26 @@ function main() {
             max-height: 100vh !important; overflow-y: auto !important; scrollbar-width: none !important;
         }
         [${SETTINGS}~="sidebar-hidden"] [${FEED}="sidebar"] { display: none !important; }
+        /* The popup for creating a post. Instagram never makes it narrower than 348px, plus 340px for the settings beside the photo,
+           so on narrow windows, it's small at first, and then too wide to reach the Next button. This fits it to the window instead,
+           with the settings below the photo. The photo measures its space when each step opens, so this can't change later on. */
+        @media (max-width: 767.98px) {
+            ${CREATE} {
+                --ig-w: calc(100vw - 40px); --ig-h: calc(100vh - 83px); --ig-h: calc(100dvh - 83px); --ig-size: min(var(--ig-w), var(--ig-h));
+                width: var(--ig-size) !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
+            }
+            ${CREATE}:has(> div > ${CREATE_SETTINGS}) { --ig-size: min(var(--ig-w), var(--ig-h) * 0.45); width: var(--ig-w) !important; }
+            ${CREATE} > div > div:nth-child(2) {
+                width: 100% !important; height: var(--ig-size) !important;
+                min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
+            }
+            ${CREATE} > div > div:nth-child(2):not(:has(> ${CREATE_PANEL})) > div:nth-child(2) { flex: none !important; width: 0 !important; overflow: hidden !important; }
+            ${CREATE} > div > div:nth-child(2):has(> ${CREATE_PANEL}) { flex-direction: column !important; height: var(--ig-h) !important; }
+            ${CREATE} > div > div:nth-child(2):has(> ${CREATE_PANEL}) > div:first-child {
+                flex: none !important; align-self: center !important; width: var(--ig-size) !important; height: var(--ig-size) !important;
+            }
+            ${CREATE} > div > div:nth-child(2):has(> ${CREATE_PANEL}) > div:nth-child(2) { flex: 1 1 0 !important; width: 100% !important; min-height: 0 !important; }
+        }
         /* Feed menu, made to look like Instagram's */
         #${FEEDS_MENU} {
             position: fixed; z-index: 100; min-width: 142px; overflow: hidden; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);

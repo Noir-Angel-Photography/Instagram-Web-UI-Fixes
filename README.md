@@ -63,6 +63,8 @@ It also resizes the popup you get when clicking a photo in a profile grid. Insta
 
 On phones and other narrow windows, Instagram also leaves the comments out of posts entirely, and "View all comments" only leads back to the same post, so there is no way to read them. This script brings them back, below the photo, both in popups and when a post is opened in its own page.
 
+The popup for creating a post doesn't fit on those screens either: it starts out small, and then gets too wide to reach the Next button. This script keeps it inside of your window, with the filters and caption below the photo.
+
 ### Instagram Gallery View
 
 This script replaces the grid on profiles, and the Home, Following and Favorites feeds, with a staggered grid that shows every photo in its own shape, without cropping it. Only the photos are shown. Clicking one opens Instagram's usual popup, with the likes, comments and everything else.
