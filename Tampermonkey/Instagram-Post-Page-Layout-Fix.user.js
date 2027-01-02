@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Instagram Post Page Layout Fix
 // @namespace    https://www.noirangel.photo
-// @version      1.6.8
+// @version      1.6.9
 // @description  Makes the photo or video fill the window on Instagram's standalone post pages, instead of a small box with huge margins, and moves "More posts from" below it. Also scales up posts in the main feed and the grid on profiles to fit the window, and posts opened in a popup.
 // @author       Noir Angel
 // @match        https://www.instagram.com/*
@@ -778,6 +778,14 @@ function main() {
         #${FEEDS_MENU} {
             position: fixed; z-index: 100; min-width: 142px; overflow: hidden; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
             background: rgb(var(--ig-elevated-background, 255, 255, 255)); color: rgb(var(--ig-primary-text, 128, 128, 128)); font-size: 14px; line-height: 18px;
+        }
+        /* A small arrow beside the logo, like the one Instagram has on narrow windows */
+        @media (min-width: 768px) {
+            :is(a[href="/"], a[href^="/?"]):has(svg[aria-label="Instagram"]) { position: relative !important; }
+            :is(a[href="/"], a[href^="/?"]):has(svg[aria-label="Instagram"])::after {
+                content: ""; position: absolute; left: 40px; top: 50%; width: 5px; height: 5px; margin-top: -4px; box-sizing: border-box;
+                border: solid rgb(var(--ig-primary-text, 128, 128, 128)); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none;
+            }
         }
         #${FEEDS_MENU} a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 16px; color: inherit; text-decoration: none; }
         #${FEEDS_MENU} a:hover, #${FEEDS_MENU} a:focus-visible { background: rgba(128, 128, 128, 0.2); }
